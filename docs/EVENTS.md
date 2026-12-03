@@ -3,9 +3,9 @@
 Звід правил для авторів подій «Колеса Історії». Ігровий зміст подій — GAME_DESIGN §26–27 (`docs/design/26-events.md`, `27-extraordinary-events.md`), технічна архітектура —
 ADR 0018.
 
-> **Стан:** модель подій і завантажувач (ADR 0055) та рушій подій (ADR 0056) реалізовано; лінтер і симуляція у
-> `tools:sim` і перші внутрішні події — наступний крок. Колонка «Доступно» в таблицях показує, з якою системою
-> з'являється кожна перевірка й ефект.
+> **Стан:** етап 4а завершено — модель подій і завантажувач (ADR 0055), рушій подій (ADR 0056), лінтер і симуляція у
+> `tools:sim` та перші внутрішні події (`events/internal/*.yaml`) реалізовано. Колонка «Доступно» в таблицях показує,
+> що працює зараз і з якою системою з'явиться решта перевірок та ефектів.
 
 ---
 
@@ -134,23 +134,23 @@ conditions:
 
 | Перевірка | Приклад | Доступно |
 |---|---|---|
-| `has_tag` / `has_any_tag` / `lacks_tag` | `has_tag: lost_war` | зараз (мітки) |
-| `stat` | `stat: { hdi: { at_least: 60 } }` (також `below`, `between: [a, b]`) | показники |
+| `has_tag` / `has_any_tag` / `lacks_tag` | `has_tag: lost_war` | зараз |
+| `stat` | `stat: { hdi: { at_least: 60 } }` (також `below`, `between: [a, b]`) | зараз (`gdp`, `stability`, `hdi`, `influence`, `legitimacy`, `war_weariness`, `science`) |
 | `ideology` / `sub_ideology` | `sub_ideology: technocracy` (або список — будь-яка) | зараз |
 | `development` | `development: { branch: military, at_least: 1 }` | зараз |
 | `nuclear` | `nuclear: arsenal` | зараз |
-| `religion` / `secular` | `religion: $religion` / `secular: true` | релігії |
-| `religion_aspect` / `religion_dogma` | `religion_aspect: [war, death]` (будь-який зі списку) | релігії |
-| `favor` | `favor: { at_least: 70 }` — прихильність бога | релігії |
+| `religion` / `secular` | `religion: $religion` / `secular: true` | зараз |
+| `religion_aspect` / `religion_dogma` | `religion_aspect: [war, death]` (будь-який зі списку) | зараз |
+| `favor` | `favor: { at_least: 70 }` — прихильність бога | релігії (етап 10) |
 | `has_tech` | `has_tech: radio_astronomy` | наука |
 | `at_war` / `at_war_with` | `at_war_with: $attacker` | війна |
 | `era` | `era: [cold_peace, detente]` | епохи |
 | `year` / `turn` | `year: { at_least: 1985 }` | зараз |
-| `flag` / `world_flag` | `world_flag: portal_opened` | рушій подій |
-| `counter` / `world_counter` | `world_counter: { martian_presence: { at_least: 2 } }` | рушій подій |
-| `event_fired` | `event_fired: { id: hell_breach, within_years: 20 }` (область — світ або ця ж) | рушій подій |
-| `is_player` / `is_npc` | `is_player: true` | мережа й сесії |
-| `chance_bp` | лише в `watch` тригера | рушій подій |
+| `flag` / `world_flag` | `world_flag: portal_opened` | зараз |
+| `counter` / `world_counter` | `world_counter: { martian_presence: { at_least: 2 } }` | зараз |
+| `event_fired` | `event_fired: { id: hell_breach, within_years: 20 }` (або скорочено `event_fired: hell_breach`) | зараз |
+| `is_player` / `is_npc` | `is_player: true` | зараз |
+| `chance_bp` | лише в `watch` тригера | зараз |
 
 ### 4.2. Інші області в умовах
 
@@ -162,8 +162,10 @@ conditions:
 - count_countries:                      # кількість держав
     where: { nuclear: arsenal }
     at_least: 3
-- in: $religion.holy_center.owner                # перевірки для власника святого центру
-    ideology: theocracy
+- in: $religion.holy_center.owner       # перевірка для власника святого центру
+  ideology: theocracy
+# або розгорнуто для кількох умов:
+# - in: { target: $religion.holy_center.owner, where: [ { ideology: theocracy }, { secular: false } ] }
 ```
 
 Квантори: `any_country`, `all_countries`, `count_countries`, `any_neighbor`, `any_province` (провінції області),
@@ -202,8 +204,8 @@ choices:
 wheels:
   - id: seal_portal_attempt
     advantage:                          # звідки перевага (GD §2.3); обрізається до −100..100
-      - { stat: military_power, per: 10, value: 5 }   # +5 за кожні 10 одиниць
-      - { has_tag: holy_warriors, value: 15 }
+      - { stat: stability, per: 20, value: 5 }        # +5 за кожні 20 одиниць показника
+      - { has_tag: large_army, value: 15 }
     sectors:
       - { id: sealed,   tier: crit_success, weight: 5,  quality: 95, effects: [ … ] }
       - { id: pushed,   tier: success,      weight: 25, quality: 70, effects: [ … ] }
@@ -227,15 +229,15 @@ wheels:
 
 | Ефект | Приклад | Доступно |
 |---|---|---|
-| `add_tag` / `remove_tag` | `add_tag: machine_cult` | рушій подій |
-| `set_flag` / `clear_flag` (області) | `set_flag: machine_cult_decided` | рушій подій |
-| `set_world_flag` / `clear_world_flag` | `set_world_flag: portal_opened` | рушій подій |
-| `change_counter` / `change_world_counter` | `change_world_counter: { martian_presence: 1 }` | рушій подій |
-| `add_modifier` | `add_modifier: { target: "stat:stability", value: -10, duration: 5 }` (0 — постійно) | рушій подій |
+| `add_tag` / `remove_tag` | `add_tag: machine_cult` | зараз |
+| `set_flag` / `clear_flag` (області) | `set_flag: machine_cult_decided` | зараз |
+| `set_world_flag` / `clear_world_flag` | `set_world_flag: portal_opened` | зараз |
+| `change_counter` / `change_world_counter` | `change_world_counter: { martian_presence: 1 }` | зараз |
+| `add_modifier` | `add_modifier: { target: "stat:stability", value: -10, duration: 5 }` (0 — постійно) | зараз |
 | `change_stat` | `change_stat: { stability: -15 }` — разова зміна бази | економіка |
-| `fate_tokens` | `fate_tokens: 1` (ліміт 3 діє) | рушій подій |
-| `queue_event` | `queue_event: { id: hell_breach_omen_2, delay: { from: 1, to: 3 }, scope: $religion }` | рушій подій |
-| `trigger_event` | `trigger_event: { id: crusade_call, scope: $religion.holy_center.owner }` — цього ж року, глибина ≤ 3 | рушій подій |
+| `fate_tokens` | `fate_tokens: 1` (ліміт 3 діє) | зараз |
+| `queue_event` | `queue_event: { id: hell_breach_omen_2, delay: { from: 1, to: 3 }, scope: $religion }` (або `delay: 2`) | зараз |
+| `trigger_event` | `trigger_event: { id: crusade_call, scope: $religion.holy_center.owner }` (або `trigger_event: id`) — цього ж року, глибина ≤ 3 | зараз |
 | `spawn_person` / `kill_person` | `spawn_person: { kind: prophet, traits: [fanatic] }` | відомі люди |
 | `change_ideology` / `revolution` | `revolution: {}` — колесо нової ідеології | внутрішня політика |
 | `set_religion` / `make_secular` | `set_religion: $new_religion` | релігії |
@@ -250,8 +252,8 @@ wheels:
 | `spawn_country` | `spawn_country: { template: infernal_legion, at: $religion.holy_center, save_as: legion }` | події + карта + війна |
 | `spawn_army` | `spawn_army: { owner: $legion, at: $religion.holy_center, strength: 50000, training: 5 }` | військо |
 | `set_era` | `set_era: first_contact` | епохи |
-| `global_modifier` | `global_modifier: { target: "stat:stability", value: -5, duration: 3 }` | рушій подій |
-| `every_country` / `every_province` | `every_country: { where: { religion: $religion }, effects: [ … ] }` | рушій подій |
+| `global_modifier` | `global_modifier: { target: "stat:stability", value: -5, duration: 3 }` | зараз |
+| `every_country` / `every_province` | `every_country: { where: { religion: $religion }, effects: [ … ] }` | зараз |
 
 ### 6.2. Змінні
 
@@ -259,15 +261,17 @@ wheels:
 - Звідки беруться: область події (`$country` / `$province` / `$religion`), змінні сигналу (§3), `save_as` у
   ефектах, що створюють сутність.
 - Змінні передаються далі ланцюгом через `queue_event` / `trigger_event` (усі, що були на момент виклику).
-- У властивості змінної — через крапку: `$province.owner`, `$country.capital`, `$religion.holy_center`.
+- Властивості змінної — через крапку: `$country.capital`, `$country.religion`, `$province.owner`,
+  `$province.controller`, `$religion.holy_center`, `$person.country`.
 - Посилання на змінну, якої в цьому місці ланцюга немає, — помилка завантаження.
 
 ## 7. Тексти
 
 Правила ті самі, що в передісторії (`backstory.yaml`):
 
-- Змінні в тексті — у фігурних дужках **без `$`**: `{country}` — коротка назва, `{country_full}` — повна,
-  відмінок через крапку: `{country.genitive}`, `{religion.instrumental}`. Без відмінка — називний.
+- Змінні в тексті — у фігурних дужках **без `$`**: `{year}` — поточний рік, `{country}` — коротка назва,
+  `{country_full}` — повна, відмінок через крапку: `{country.genitive}`, `{religion.instrumental}`. Без відмінка —
+  називний. Багаторядкові тексти пишіть через `>-` без початкових чи кінцевих пробілів.
 - Відмінки: `nominative`, `genitive`, `dative`, `accusative`, `instrumental`, `locative`, `vocative`.
 - Рід назви шаблон не знає: підмет речення — «країна», «віряни», «уряд», а назва стоїть у непрямих відмінках.
 - Уникайте прийменника «в/у» перед назвою («в Віланорії») — перебудуйте речення.
@@ -337,19 +341,28 @@ tags: [extraordinary, infernal]
 
 ```
 ./gradlew check                                   # завантаження контенту з усіма перевірками
-./gradlew :tools:sim:run --args="events --check"  # лінтер: досяжність, прапорці, змінні
+./gradlew :tools:sim:run --args="events --check"  # лінтер: досяжність, умови, прапорці, лічильники
 ./gradlew :tools:sim:run --args="events --simulate 200 --runs 100"   # частота подій за 200 років
 ```
 
-Типові помилки завантаження:
+Додаткові параметри `tools:sim`: `--content <каталог>` для перевірки зовнішнього каталогу контенту; для `--simulate`
+також `--seed <число>`, `--players <1..16>`, `--npc few|normal|many`, `--corridor equal_chances|classic|full_chaos`.
 
-| Код | Причина |
+Лінтер (`events --check`) перевіряє після завантаження:
+- помилки (код виходу `1`): недосяжні події з `trigger: queued` (зокрема ізольовані цикли), виклики `deprecated`-подій,
+  суперечливі умови подій і варіантів вибору, прапорці й лічильники без пари запис/читання;
+- попередження: невикористані колеса наслідків, цикли `trigger_event`, надзвичайні події без знамення (`queue_event`),
+  заголовки й тексти варіантів довші за 60 символів.
+
+Типові помилки завантаження (`ContentLoader` загортає семантичні помилки в `INVALID_CONTENT` із полем `cause`):
+
+| Код / `cause` | Причина |
 |---|---|
 | `CONTENT_MALFORMED` | помилка YAML, невідоме поле, дублікат ключа |
-| `INVALID_CONTENT` | значення поза межами (вага 0, `chance_bp` > 10000); `cause` уточнює первинну помилку |
-| `UNKNOWN_REFERENCE` | посилання на неіснуючу подію, колесо, ідеологію, аспект, догмат, форму чи мітку |
-| `INVALID_TEMPLATE` | помилка в тексті або `$var`: невідома змінна, властивість чи відмінок |
-| `SELF_REFERENCE` | подія ставить у чергу саму себе без затримки або викликає `trigger_event` на себе |
+| `INVALID_CONTENT` | значення поза межами (вага 0, `chance_bp` > 10000), конфлікт полів (`cause=conflicting_fields`) |
+| `cause=unknown_reference` | посилання на неіснуючу подію, колесо, ідеологію, аспект, догмат, форму чи мітку |
+| `cause=invalid_template` | помилка в тексті або `$var`: невідома змінна, властивість чи відмінок |
+| `cause=self_reference` | подія ставить у чергу саму себе без затримки або викликає `trigger_event` на себе |
 
 Подробиці помилки називають файл і місце в ньому (`events/extraordinary/hell_breach.yaml`, `events[2].choices[0]`).
 

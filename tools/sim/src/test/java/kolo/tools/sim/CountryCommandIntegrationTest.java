@@ -175,10 +175,15 @@ class CountryCommandIntegrationTest {
     @Test
     void loadsContentFromDirectory(@TempDir Path dir) throws IOException {
         ContentSource bundled = ContentSource.bundled();
-        for (String file : ContentLoader.FILES) {
+        List<String> files = new ArrayList<>(ContentLoader.FILES);
+        files.addAll(bundled.list(ContentLoader.EVENTS_DIR));
+        files.addAll(bundled.list(ContentLoader.COUNTRY_TEMPLATES_DIR));
+        for (String file : files) {
             Optional<byte[]> bytes = bundled.read(file);
             assertThat(bytes).as(file).isPresent();
-            Files.write(dir.resolve(file), bytes.orElseThrow());
+            Path target = dir.resolve(file);
+            Files.createDirectories(target.getParent());
+            Files.write(target, bytes.orElseThrow());
         }
         CountryOptions fromDir = options(42, "--content", dir.toString());
 

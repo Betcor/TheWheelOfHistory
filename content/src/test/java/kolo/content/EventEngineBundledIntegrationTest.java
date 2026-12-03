@@ -152,6 +152,42 @@ class EventEngineBundledIntegrationTest {
         assertThat(replay2).isEqualTo(t2);
     }
 
+    @Test
+    void bundledInternalEventsFireRenderAndStayDeterministic() {
+        ContentPack bundled = ContentLoader.loadBundled();
+        assertThat(bundled.events().events()).isNotEmpty();
+
+        StartWorld start = WorldGenerator.generate(
+                Rng.of(7L), bundled, WorldSizeInput.of(1, NpcShare.NORMAL), PowerCorridor.CLASSIC);
+        WorldState stateA = WorldStates.of(7L, bundled, start);
+        WorldState stateB = WorldStates.of(7L, bundled, start);
+
+        int fired = 0;
+        int choicesResolved = 0;
+        for (int turn = 0; turn < 25; turn++) {
+            TurnResult resA = TurnPipeline.resolve(stateA, bundled);
+            TurnResult resB = TurnPipeline.resolve(stateB, bundled);
+            assertThat(resB).isEqualTo(resA);
+
+            for (GameEvent event : resA.events()) {
+                assertThat(event.type()).isNotEqualTo(GameEvent.TYPE_EFFECT_SKIPPED);
+                if (GameEvent.TYPE_EVENT_FIRED.equals(event.type())) {
+                    fired++;
+                    assertThat(event.data().get("title")).isNotBlank().doesNotContain("{", "}");
+                    assertThat(event.data().get("text")).isNotBlank().doesNotContain("{", "}");
+                } else if (GameEvent.TYPE_EVENT_CHOICE_RESOLVED.equals(event.type())) {
+                    choicesResolved++;
+                }
+            }
+            stateA = resA.newState();
+            stateB = resB.newState();
+            WorldInvariants.check(stateA);
+        }
+
+        assertThat(fired).isGreaterThan(0);
+        assertThat(choicesResolved).isGreaterThan(0);
+    }
+
     private static ContentPack loadBundledWithEvents(Path dir, String eventYaml) throws IOException {
         ContentSource bundled = ContentSource.bundled();
         for (String name : ContentLoader.FILES) {

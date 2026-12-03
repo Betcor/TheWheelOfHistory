@@ -1,0 +1,109 @@
+# Внутрішні події: епідемії, врожайні роки й суспільні урочистості (GD §12.1).
+
+events:
+  - id: regional_epidemic
+    scope: country
+    trigger:
+      pool: internal
+    weight: 50
+    weight_tags:
+      low_hdi: 35
+      poor: 20
+      high_hdi: -20
+    cooldown: 12
+    importance: 2
+    title: Спалах небезпечної хвороби
+    text: >-
+      У густонаселених провінціях {country.genitive} зафіксували стрімке поширення невідомої лихоманки.
+      Лікарні швидко заповнилися, а місцева влада звернулася по допомогу до столиці.
+    choices:
+      - id: strict_quarantine
+        text: Запровадити суворий карантин
+        ai_weight: 55
+        outcome: { wheel: epidemic_quarantine_wheel }
+      - id: local_measures
+        text: Обмежитися місцевими заходами
+        ai_weight: 45
+        default: true
+        effects:
+          - add_modifier: { target: "stat:hdi", value: -3, duration: 3 }
+          - add_modifier: { target: "stat:stability", value: -3, duration: 2 }
+
+  - id: abundant_harvest
+    scope: country
+    trigger:
+      pool: internal
+    weight: 65
+    weight_tags:
+      poor: 20
+    cooldown: 8
+    importance: 1
+    title: Щедрий врожай
+    text: >-
+      Сприятлива погода впродовж року забезпечила аграрним регіонам {country.genitive} рекордний збір зерна.
+      Продовольчі запаси поповнилися, а ціни на ринках помітно знизилися.
+    effects:
+      - add_modifier: { target: "stat:stability", value: 4, duration: 2 }
+      - add_modifier: { target: "stat:hdi", value: 2, duration: 2 }
+
+  - id: public_jubilee
+    scope: country
+    trigger:
+      pool: internal
+    conditions:
+      any:
+        - stat: { legitimacy: { at_least: 5 } }
+        - development: { branch: society, at_least: 0 }
+    weight: 55
+    cooldown: 12
+    importance: 1
+    title: Загальнонаціональні урочистості
+    text: >-
+      У столиці та регіонах {country.genitive} пройшли масштабні святкування пам'ятної річниці держави,
+      які об'єднали різні верстви суспільства.
+    effects:
+      - add_modifier: { target: "stat:legitimacy", value: 4, duration: 3 }
+      - add_modifier: { target: "stat:stability", value: 3, duration: 3 }
+      - add_modifier: { target: "stat:influence", value: 2, duration: 2 }
+
+wheels:
+  - id: epidemic_quarantine_wheel
+    advantage:
+      - { stat: hdi, per: 20, value: 5 }
+      - { stat: stability, per: 25, value: 5 }
+    sectors:
+      - id: contained_fast
+        tier: crit_success
+        weight: 10
+        quality: 85
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: 4, duration: 3 }
+          - add_modifier: { target: "stat:hdi", value: 1, duration: 3 }
+      - id: contained
+        tier: success
+        weight: 35
+        quality: 65
+        effects:
+          - add_modifier: { target: "stat:stability", value: -1, duration: 2 }
+      - id: prolonged
+        tier: partial
+        weight: 30
+        quality: 45
+        effects:
+          - add_modifier: { target: "stat:hdi", value: -2, duration: 3 }
+          - add_modifier: { target: "stat:stability", value: -3, duration: 2 }
+      - id: outbreak
+        tier: fail
+        weight: 15
+        quality: 20
+        effects:
+          - add_modifier: { target: "stat:hdi", value: -5, duration: 4 }
+          - add_modifier: { target: "stat:stability", value: -5, duration: 3 }
+      - id: health_crisis
+        tier: crit_fail
+        weight: 10
+        quality: 5
+        effects:
+          - add_modifier: { target: "stat:hdi", value: -8, duration: 4 }
+          - add_modifier: { target: "stat:stability", value: -7, duration: 4 }
+          - add_modifier: { target: "stat:legitimacy", value: -4, duration: 3 }

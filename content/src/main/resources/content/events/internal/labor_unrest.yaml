@@ -1,0 +1,184 @@
+# Внутрішні події: страйки й профспілки (GD §12.1).
+# Сюжет із розвилкою через вибір гравця, колеса наслідків, прапорці й відкладені наслідки.
+
+events:
+  - id: labor_strike
+    scope: country
+    trigger:
+      pool: internal
+    weight: 80
+    weight_tags:
+      poor: 35
+      backward: 25
+      rich: -20
+      labor_charter: -30
+    cooldown: 8
+    importance: 2
+    title: Загальний страйк на підприємствах
+    text: >-
+      На ключових підприємствах {country.genitive} зупинилися цехи. Робітники висунули вимоги щодо умов праці
+      та заробітної плати, а профспілки пригрозили розширити протест на транспорт.
+    choices:
+      - id: concede
+        text: Піти на поступки робітникам
+        ai_weight: 45
+        effects:
+          - add_modifier: { target: "stat:stability", value: 4, duration: 3 }
+          - add_modifier: { target: "stat:legitimacy", value: 2, duration: 3 }
+          - set_flag: labor_emboldened
+          - queue_event: { id: labor_union_demands, delay: { from: 2, to: 4 } }
+      - id: negotiate
+        text: Почати переговори з профспілками
+        ai_weight: 35
+        default: true
+        outcome: { wheel: labor_negotiation_wheel }
+      - id: crackdown
+        text: Розігнати страйк силою
+        requires:
+          not: { ideology: democracy }
+        ai_weight: 20
+        outcome: { wheel: labor_crackdown_wheel }
+
+  - id: labor_union_demands
+    scope: country
+    trigger: queued
+    conditions:
+      flag: labor_emboldened
+    cooldown: 8
+    importance: 2
+    title: Нові вимоги профспілок
+    text: >-
+      Натхненні попередніми подіями профспілки {country.genitive} згуртувалися у єдину федерацію та зажадали
+      закріпити трудові гарантії на рівні закону.
+    choices:
+      - id: labor_charter
+        text: Ухвалити хартію прав робітників
+        ai_weight: 50
+        effects:
+          - clear_flag: labor_emboldened
+          - add_tag: labor_charter
+          - add_modifier: { target: "stat:stability", value: 5, duration: 5 }
+          - add_modifier: { target: "stat:hdi", value: 2, duration: 5 }
+      - id: refuse_demands
+        text: Відхилити нові вимоги профспілок
+        ai_weight: 50
+        default: true
+        effects:
+          - clear_flag: labor_emboldened
+          - add_modifier: { target: "stat:stability", value: -4, duration: 3 }
+
+  - id: labor_underground
+    scope: country
+    trigger: queued
+    conditions:
+      flag: labor_radicalized
+    cooldown: 10
+    importance: 2
+    title: Підпільні робітничі гуртки
+    text: >-
+      Після жорсткого придушення протестів у промислових районах {country.genitive} поширилися підпільні листівки
+      й таємні страйкові комітети.
+    choices:
+      - id: amnesty
+        text: Оголосити амністію та пом'якшити тиск
+        ai_weight: 45
+        effects:
+          - clear_flag: labor_radicalized
+          - add_modifier: { target: "stat:legitimacy", value: 4, duration: 3 }
+          - add_modifier: { target: "stat:stability", value: 2, duration: 3 }
+      - id: tighten_control
+        text: Посилити нагляд за підприємствами
+        ai_weight: 55
+        default: true
+        effects:
+          - clear_flag: labor_radicalized
+          - add_modifier: { target: "stat:stability", value: -3, duration: 3 }
+          - add_modifier: { target: "stat:legitimacy", value: -4, duration: 3 }
+
+wheels:
+  - id: labor_negotiation_wheel
+    advantage:
+      - { stat: stability, per: 20, value: 5 }
+      - { has_tag: democratic, value: 10 }
+      - { has_tag: welfare_state, value: 10 }
+    sectors:
+      - id: breakthrough
+        tier: crit_success
+        weight: 10
+        quality: 90
+        effects:
+          - add_modifier: { target: "stat:stability", value: 6, duration: 4 }
+          - add_modifier: { target: "stat:legitimacy", value: 4, duration: 4 }
+          - fate_tokens: 1
+      - id: agreement
+        tier: success
+        weight: 30
+        quality: 70
+        effects:
+          - add_modifier: { target: "stat:stability", value: 3, duration: 3 }
+      - id: stalemate
+        tier: partial
+        weight: 30
+        quality: 50
+        effects:
+          - add_modifier: { target: "stat:stability", value: -2, duration: 2 }
+      - id: walkout
+        tier: fail
+        weight: 20
+        quality: 30
+        effects:
+          - add_modifier: { target: "stat:stability", value: -5, duration: 3 }
+          - set_flag: labor_emboldened
+          - queue_event: { id: labor_union_demands, delay: { from: 1, to: 2 } }
+      - id: riot
+        tier: crit_fail
+        weight: 10
+        quality: 10
+        effects:
+          - add_modifier: { target: "stat:stability", value: -8, duration: 4 }
+          - add_modifier: { target: "stat:legitimacy", value: -5, duration: 3 }
+          - set_flag: labor_radicalized
+          - queue_event: { id: labor_underground, delay: { from: 1, to: 3 } }
+
+  - id: labor_crackdown_wheel
+    advantage:
+      - { has_tag: large_army, value: 15 }
+      - { stat: stability, per: 25, value: 5 }
+    sectors:
+      - id: order_restored
+        tier: crit_success
+        weight: 10
+        quality: 85
+        effects:
+          - add_modifier: { target: "stat:stability", value: 4, duration: 3 }
+      - id: dispersed
+        tier: success
+        weight: 30
+        quality: 65
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -2, duration: 2 }
+      - id: clashes
+        tier: partial
+        weight: 30
+        quality: 45
+        effects:
+          - add_modifier: { target: "stat:stability", value: -4, duration: 3 }
+          - add_modifier: { target: "stat:legitimacy", value: -3, duration: 3 }
+      - id: backlash
+        tier: fail
+        weight: 20
+        quality: 25
+        effects:
+          - add_modifier: { target: "stat:stability", value: -7, duration: 3 }
+          - add_modifier: { target: "stat:legitimacy", value: -6, duration: 3 }
+          - set_flag: labor_radicalized
+          - queue_event: { id: labor_underground, delay: { from: 1, to: 3 } }
+      - id: uprising_spark
+        tier: crit_fail
+        weight: 10
+        quality: 5
+        effects:
+          - add_modifier: { target: "stat:stability", value: -10, duration: 4 }
+          - add_modifier: { target: "stat:legitimacy", value: -8, duration: 4 }
+          - set_flag: labor_radicalized
+          - queue_event: { id: labor_underground, delay: { from: 1, to: 2 } }
