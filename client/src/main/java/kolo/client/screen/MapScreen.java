@@ -3,8 +3,11 @@ package kolo.client.screen;
 import atlantafx.base.theme.Styles;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
+import java.util.TreeMap;
 import java.util.function.IntConsumer;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
@@ -38,11 +41,13 @@ import kolo.client.generation.GenerationLabels;
 import kolo.client.i18n.Texts;
 import kolo.client.map.MapCanvas;
 import kolo.client.map.MapLayers;
+import kolo.client.map.MapMarkers;
 import kolo.client.map.MapMode;
 import kolo.client.net.GameClient;
 import kolo.client.net.GameStart;
 import kolo.client.state.SessionModel;
 import kolo.engine.state.WorldState;
+import kolo.engine.view.CountryCard;
 import kolo.engine.view.MapView;
 import kolo.protocol.message.PlayerInfo;
 import kolo.protocol.message.ServerMessage;
@@ -73,6 +78,9 @@ public final class MapScreen {
         SessionModel session = context.session();
         MapView view = layers.view();
         MapCanvas canvas = new MapCanvas(layers, context.background());
+        GenerationLabels labels = labels(context, layers, start);
+        canvas.setMarkers(MapMarkers.of(view, layers.geometry(), start.card().deposits()));
+        Map<Integer, List<String>> deposits = depositNames(start.card(), labels);
 
         ToggleGroup modes = new ToggleGroup();
         ToolBar toolbar = new ToolBar();
@@ -161,7 +169,7 @@ public final class MapScreen {
                 return;
             }
             // Вік відомих людей — на поточний рік, тож картку перебудовано щоразу.
-            card.content().setContent(cardView(context, layers, start, current[0]));
+            card.content().setContent(cardView(texts, labels, start, current[0]));
             card.panel().setVisible(true);
         });
         boolean[] sent = {false};
@@ -330,7 +338,7 @@ public final class MapScreen {
                 cell.isPresent()
                         ? ProvinceDescription.summary(view, cell.getAsInt(), texts)
                         : texts.text("map.status.hint")));
-        canvas.setOnSelect(cell -> show(cell, view, texts, title, details));
+        canvas.setOnSelect(cell -> show(cell, view, texts, deposits, title, details));
 
         StackPane center = new StackPane(canvas, card.panel());
         StackPane.setAlignment(card.panel(), Pos.TOP_LEFT);
@@ -381,17 +389,30 @@ public final class MapScreen {
         }
     }
 
-    /** Картка держави гравця (GD §4.12) на хід {@code turn}. */
-    private static Node cardView(ScreenContext context, MapLayers layers, GameStart start, int turn) {
-        Texts texts = context.texts();
-        GenerationLabels labels = new GenerationLabels(
+    /** Підписи контенту для картки держави гравця й назв її родовищ. */
+    private static GenerationLabels labels(ScreenContext context, MapLayers layers, GameStart start) {
+        return new GenerationLabels(
                 context.game().content(),
-                texts,
+                context.texts(),
                 start.card(),
                 number -> layers.view().countries().stream()
                         .filter(c -> c.number() == number)
                         .map(c -> c.name())
                         .findFirst());
+    }
+
+    /** Назви ресурсів своїх родовищ за провінціями — для панелі провінції. */
+    private static Map<Integer, List<String>> depositNames(CountryCard card, GenerationLabels labels) {
+        Map<Integer, List<String>> names = new TreeMap<>();
+        for (CountryCard.Deposit deposit : card.deposits()) {
+            names.computeIfAbsent(deposit.province(), cell -> new ArrayList<>())
+                    .add(labels.resource(deposit.resource()));
+        }
+        return names;
+    }
+
+    /** Картка держави гравця (GD §4.12) на хід {@code turn}. */
+    private static Node cardView(Texts texts, GenerationLabels labels, GameStart start, int turn) {
         return CountryCardView.create(
                 start.card().name().fullName().nominative(), CountryCardSections.of(labels, texts, turn));
     }
@@ -400,14 +421,21 @@ public final class MapScreen {
         return texts.text("map.year", WorldState.year(turn));
     }
 
-    private static void show(OptionalInt cell, MapView view, Texts texts, Label title, VBox details) {
+    private static void show(
+            OptionalInt cell,
+            MapView view,
+            Texts texts,
+            Map<Integer, List<String>> deposits,
+            Label title,
+            VBox details) {
         details.getChildren().clear();
         if (cell.isEmpty()) {
             title.setText(texts.text("map.info.none"));
             return;
         }
         title.setText(ProvinceDescription.title(view, cell.getAsInt(), texts));
-        for (String line : ProvinceDescription.lines(view, cell.getAsInt(), texts)) {
+        for (String line : ProvinceDescription.lines(
+                view, cell.getAsInt(), texts, deposits.getOrDefault(cell.getAsInt(), List.of()))) {
             Label label = new Label(line);
             label.setWrapText(true);
             details.getChildren().add(label);

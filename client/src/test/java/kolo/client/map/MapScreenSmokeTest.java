@@ -309,6 +309,9 @@ class MapScreenSmokeTest {
         int rasterFrames = onFx(canvas::frames);
         WritableImage raster = onFx(() -> scene.snapshot(null));
         assertThat(colors(raster)).contains(MapPalette.SEA).hasSizeGreaterThan(10);
+        // Позначки столиць і святих центрів видно на всій карті.
+        assertThat(hasColor(raster, MapPalette.CAPITAL)).isTrue();
+        assertThat(hasColor(raster, MapPalette.HOLY_CENTER)).isTrue();
 
         onFx(() -> {
             MapCamera camera = canvas.camera();
@@ -343,6 +346,19 @@ class MapScreenSmokeTest {
             canvas.dispose();
             return null;
         });
+    }
+
+    /** Чи є колір хоч в одному пікселі: позначки дрібні, вибірка {@link #colors} їх може проминути. */
+    private static boolean hasColor(WritableImage image, int argb) {
+        PixelReader reader = image.getPixelReader();
+        for (int y = 0; y < (int) image.getHeight(); y++) {
+            for (int x = 0; x < (int) image.getWidth(); x++) {
+                if (reader.getArgb(x, y) == argb) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static Set<Integer> colors(WritableImage image) {

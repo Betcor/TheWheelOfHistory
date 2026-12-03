@@ -119,13 +119,35 @@ class CellViewTest {
     void mapChecksReferences() {
         NounPhrase phrase = new NounPhrase(GrammaticalGender.FEMININE, List.of("а", "и", "і", "у", "ою", "і", "о"));
         LocalizedName name = new LocalizedName(phrase, phrase);
-        assertThat(new MapView(1, 10, 10, List.of(land(OptionalInt.of(0))), List.of(new CountryView(0, name, true, 1)))
-                        .cellSide())
+        CountryView country = new CountryView(0, name, true, 1, 0);
+        assertThat(new MapView(1, 10, 10, List.of(land(OptionalInt.of(0))), List.of(country), List.of()).cellSide())
                 .isEqualTo(10);
-        assertThatThrownBy(() -> new MapView(1, 10, 10, List.of(land(OptionalInt.of(1))), List.of()))
+        assertThatThrownBy(() -> new MapView(1, 10, 10, List.of(land(OptionalInt.of(1))), List.of(), List.of()))
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> new MapView(
-                        1, 10, 10, List.of(water(CellKind.SEA)), List.of(new CountryView(1, name, true, 1))))
+                        1,
+                        10,
+                        10,
+                        List.of(water(CellKind.SEA)),
+                        List.of(new CountryView(1, name, true, 1, 0)),
+                        List.of()))
+                .isInstanceOf(ValidationException.class);
+        // Столиця й святий центр — комірки цієї карти.
+        assertThatThrownBy(() -> new MapView(
+                        1,
+                        10,
+                        10,
+                        List.of(land(OptionalInt.of(0))),
+                        List.of(new CountryView(0, name, true, 1, 1)),
+                        List.of()))
+                .isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> new MapView(
+                        1,
+                        10,
+                        10,
+                        List.of(land(OptionalInt.of(0))),
+                        List.of(country),
+                        List.of(new ReligionView(phrase, 1))))
                 .isInstanceOf(ValidationException.class);
     }
 }

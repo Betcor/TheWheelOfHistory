@@ -51,6 +51,7 @@ import kolo.engine.view.CellView;
 import kolo.engine.view.CountryCard;
 import kolo.engine.view.CountryView;
 import kolo.engine.view.MapView;
+import kolo.engine.view.ReligionView;
 import kolo.engine.wheel.AppliedModifier;
 import kolo.engine.wheel.OutcomeTier;
 import kolo.engine.wheel.RollRecord;
@@ -79,8 +80,11 @@ public final class TestMessages {
             views.add(cell(n, cells));
         }
         List<CountryView> countries = List.of(
-                new CountryView(0, name("Республіка Вел'ор"), true, 1), new CountryView(1, name("Орін"), false, 1));
-        return new MapView(seed, SIDE * cells, SIDE, views, countries);
+                new CountryView(0, name("Республіка Вел'ор"), true, 1, 0),
+                new CountryView(1, name("Орін"), false, 1, cells - 1));
+        List<ReligionView> religions =
+                List.of(new ReligionView(name("Віра Каніми").fullName(), cells / 2));
+        return new MapView(seed, SIDE * cells, SIDE, views, countries, religions);
     }
 
     /**

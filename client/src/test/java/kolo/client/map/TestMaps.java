@@ -15,6 +15,7 @@ import kolo.engine.state.Terrain;
 import kolo.engine.view.CellView;
 import kolo.engine.view.CountryView;
 import kolo.engine.view.MapView;
+import kolo.engine.view.ReligionView;
 
 /**
  * Маленька карта з квадратів 10 × 10: 3 стовпці × 2 рядки, комірка {@code рядок × 3 + стовпець}, рядок 0 — внизу (вісь
@@ -25,7 +26,8 @@ import kolo.engine.view.MapView;
  *   рядок 0:  [0] держава 0   [1] держава 1   [2] море
  * </pre>
  *
- * Через провінцію 1 тече річка в море (комірка 2).
+ * Через провінцію 1 тече річка в море (комірка 2). Столиці — 3 і 1; святі центри — 0 («Віра Сонця») і 4 («Віра
+ * Моря»).
  */
 public final class TestMaps {
 
@@ -51,9 +53,11 @@ public final class TestMaps {
         cells.add(land(1, 1, OptionalInt.empty(), Terrain.DESERT, OptionalInt.empty()));
         cells.add(water(2, 1, CellKind.LAKE));
         List<CountryView> countries = List.of(
-                new CountryView(0, name("Республіка Велор", "Велор"), true, 2),
-                new CountryView(1, name("Королівство Арна", "Арна"), false, 1));
-        return new MapView(1970, 3 * SIDE, 2 * SIDE, cells, countries);
+                new CountryView(0, name("Республіка Велор", "Велор"), true, 2, 3),
+                new CountryView(1, name("Королівство Арна", "Арна"), false, 1, 1));
+        List<ReligionView> religions =
+                List.of(new ReligionView(phrase("Віра Сонця"), 0), new ReligionView(phrase("Віра Моря"), 4));
+        return new MapView(1970, 3 * SIDE, 2 * SIDE, cells, countries, religions);
     }
 
     private static CellView land(int column, int row, OptionalInt country, Terrain terrain, OptionalInt downstream) {

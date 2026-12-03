@@ -2,6 +2,8 @@ package kolo.engine.view;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.OptionalInt;
 import kolo.engine.generation.map.MapCell;
 import kolo.engine.generation.map.WorldMap;
@@ -12,9 +14,11 @@ import kolo.engine.generation.world.WorldGenerator;
 import kolo.engine.generation.world.WorldStates;
 import kolo.engine.rng.Rng;
 import kolo.engine.state.CellKind;
+import kolo.engine.state.Country;
 import kolo.engine.state.CountryId;
 import kolo.engine.state.NpcShare;
 import kolo.engine.state.Province;
+import kolo.engine.state.Religion;
 import kolo.engine.state.WorldState;
 import org.junit.jupiter.api.Test;
 
@@ -76,6 +80,30 @@ class MapViewsTest {
             assertThat(owned).isEqualTo(country.provinces());
         }
         assertThat(VIEW.countries().stream().filter(CountryView::player)).hasSize(1);
+    }
+
+    @Test
+    void capitalsAndHolyCentersAreMarkersFromState() {
+        for (Country country : STATE.countries().values()) {
+            CountryView view = VIEW.countries().get(Math.toIntExact(country.id().number()));
+            assertThat(view.capital())
+                    .isEqualTo(Math.toIntExact(country.capital().number()));
+            assertThat(VIEW.cells().get(view.capital()).country()).isEqualTo(OptionalInt.of(view.number()));
+        }
+        List<Religion> religions = STATE.religions().values().stream()
+                .sorted(Comparator.comparingLong(religion -> religion.id().number()))
+                .toList();
+        assertThat(VIEW.religions())
+                .isNotEmpty()
+                .extracting(ReligionView::name)
+                .containsExactlyElementsOf(
+                        religions.stream().map(Religion::name).toList());
+        for (int i = 0; i < religions.size(); i++) {
+            int holyCenter = VIEW.religions().get(i).holyCenter();
+            assertThat(holyCenter)
+                    .isEqualTo(Math.toIntExact(religions.get(i).holyCenter().number()));
+            assertThat(VIEW.cells().get(holyCenter).isLand()).isTrue();
+        }
     }
 
     @Test

@@ -16,6 +16,7 @@ import kolo.engine.state.NounPhrase;
 import kolo.engine.state.TurnTimer;
 import kolo.engine.view.CellView;
 import kolo.engine.view.CountryView;
+import kolo.engine.view.ReligionView;
 import kolo.protocol.message.ClientMessage;
 import kolo.protocol.message.LobbyInfo;
 import kolo.protocol.message.LobbySetup;
@@ -172,6 +173,15 @@ final class MessageWriter {
                         country(json, country);
                     }
                     json.writeEndArray();
+                    json.writeArrayFieldStart("religions");
+                    for (ReligionView religion : start.religions()) {
+                        json.writeStartObject();
+                        json.writeFieldName("name");
+                        noun(json, religion.name());
+                        json.writeNumberField("holy_center", religion.holyCenter());
+                        json.writeEndObject();
+                    }
+                    json.writeEndArray();
                 }
                 case ServerMessage.MapCells chunk -> {
                     json.writeStringField("type", MessageTypes.MAP_CELLS);
@@ -289,6 +299,7 @@ final class MessageWriter {
         name(json, country.name());
         json.writeBooleanField("player", country.player());
         json.writeNumberField("provinces", country.provinces());
+        json.writeNumberField("capital", country.capital());
         json.writeEndObject();
     }
 

@@ -22,7 +22,8 @@ class MapChunksTest {
 
         assertThat(messages).hasSize(4);
         assertThat(messages.getFirst())
-                .isEqualTo(new ServerMessage.MapStart(42, MAP.width(), MAP.height(), 10, MAP.countries()));
+                .isEqualTo(new ServerMessage.MapStart(
+                        42, MAP.width(), MAP.height(), 10, MAP.countries(), MAP.religions()));
         assertThat(messages.subList(1, 4))
                 .extracting(m -> ((ServerMessage.MapCells) m).first())
                 .containsExactly(0, 4, 8);
@@ -83,7 +84,7 @@ class MapChunksTest {
     @Test
     void assemblerRejectsExtraCells() {
         MapAssembler assembler = new MapAssembler();
-        assembler.start(new ServerMessage.MapStart(1, MAP.width(), MAP.height(), 3, MAP.countries()));
+        assembler.start(new ServerMessage.MapStart(1, MAP.width(), MAP.height(), 3, MAP.countries(), MAP.religions()));
 
         assertProblem(() -> assembler.add(new ServerMessage.MapCells(0, MAP.cells())), "too_many_cells");
     }
@@ -92,7 +93,7 @@ class MapChunksTest {
     void invalidAssembledMapKeepsCause() {
         // Комірки посилаються на сусіда 3, а в зібраній карті їх лише 3 (0..2).
         MapAssembler assembler = new MapAssembler();
-        assembler.start(new ServerMessage.MapStart(1, MAP.width(), MAP.height(), 3, MAP.countries()));
+        assembler.start(new ServerMessage.MapStart(1, MAP.width(), MAP.height(), 3, MAP.countries(), MAP.religions()));
 
         assertThatThrownBy(() ->
                         assembler.add(new ServerMessage.MapCells(0, MAP.cells().subList(0, 3))))
