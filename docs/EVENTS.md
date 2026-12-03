@@ -3,8 +3,8 @@
 Звід правил для авторів подій «Колеса Історії». Ігровий зміст подій — GAME_DESIGN §26–27 (`docs/design/26-events.md`, `27-extraordinary-events.md`), технічна архітектура —
 ADR 0018.
 
-> **Стан:** рушій подій ще не реалізовано. Формат нижче — узгоджений проєкт; поля й словники можуть
-> уточнитися під час реалізації, і тоді цей документ оновиться першим. Колонка «Доступно» в таблицях показує,
+> **Стан:** модель подій і завантажувач `events/**` та `templates/countries/**` реалізовано (ADR 0055);
+> виконання подій у рушії й лінтер у `tools:sim` — наступні кроки. Колонка «Доступно» в таблицях показує,
 > з якою системою з'являється кожна перевірка й ефект.
 
 ---
@@ -205,17 +205,18 @@ wheels:
       - { stat: military_power, per: 10, value: 5 }   # +5 за кожні 10 одиниць
       - { has_tag: holy_warriors, value: 15 }
     sectors:
-      - { id: sealed,   tier: CRIT_SUCCESS, weight: 5,  quality: 95, effects: [ … ] }
-      - { id: pushed,   tier: SUCCESS,      weight: 25, quality: 70, effects: [ … ] }
-      - { id: held,     tier: PARTIAL,      weight: 35, quality: 50, effects: [ … ] }
-      - { id: repelled, tier: FAIL,         weight: 25, quality: 25, effects: [ … ] }
-      - { id: massacre, tier: CRIT_FAIL,    weight: 10, quality: 5,  effects: [ … ] }
+      - { id: sealed,   tier: crit_success, weight: 5,  quality: 95, effects: [ … ] }
+      - { id: pushed,   tier: success,      weight: 25, quality: 70, effects: [ … ] }
+      - { id: held,     tier: partial,      weight: 35, quality: 50, effects: [ … ] }
+      - { id: repelled, tier: fail,         weight: 25, quality: 25, effects: [ … ] }
+      - { id: massacre, tier: crit_fail,    weight: 10, quality: 5,  effects: [ … ] }
 ```
 
 - Ваги — відносні, колесо нормалізує їх до 10 000 bp; **КП і КУ завжди ≥ 1%** (GD §2.3) — рушій дотягне, але
   краще не ставити їм 0.
-- `tier` визначає, як перевага змінює сектор; `quality` — для хроніки й стріків.
-- Сектори без рівнів (`PARTIAL` у всіх) — «чистий жереб», перевага на них не діє.
+- `tier` (`snake_case`: `crit_fail`, `fail`, `partial`, `success`, `crit_success`) визначає, як перевага змінює
+  сектор; `quality` — для хроніки й стріків.
+- Сектори без рівнів (`partial` у всіх) — «чистий жереб», перевага на них не діє.
 
 ## 6. Ефекти
 
@@ -345,10 +346,10 @@ tags: [extraordinary, infernal]
 | Код | Причина |
 |---|---|
 | `CONTENT_MALFORMED` | помилка YAML, невідоме поле, дублікат ключа |
-| `INVALID_CONTENT` | значення поза межами (вага 0, `chance_bp` > 10000) |
-| `MISSING_DEFINITION` | посилання на неіснуючу подію, колесо, шаблон, технологію |
-| `INVALID_TEMPLATE` | помилка в тексті: невідома змінна чи відмінок |
-| `SELF_REFERENCE` | подія ставить у чергу саму себе без затримки |
+| `INVALID_CONTENT` | значення поза межами (вага 0, `chance_bp` > 10000); `cause` уточнює первинну помилку |
+| `UNKNOWN_REFERENCE` | посилання на неіснуючу подію, колесо, ідеологію, аспект, догмат, форму чи мітку |
+| `INVALID_TEMPLATE` | помилка в тексті або `$var`: невідома змінна, властивість чи відмінок |
+| `SELF_REFERENCE` | подія ставить у чергу саму себе без затримки або викликає `trigger_event` на себе |
 
 Подробиці помилки називають файл і місце в ньому (`events/extraordinary/hell_breach.yaml`, `events[2].choices[0]`).
 
@@ -390,8 +391,8 @@ events:
 wheels:
   - id: hell_breach_fate
     sectors:
-      - { id: calm,  tier: PARTIAL, weight: 70, quality: 50 }
-      - { id: omen,  tier: PARTIAL, weight: 30, quality: 30,
+      - { id: calm,  tier: partial, weight: 70, quality: 50 }
+      - { id: omen,  tier: partial, weight: 30, quality: 30,
           effects: [ { queue_event: { id: hell_breach_opens, delay: { from: 1, to: 3 } } } ] }
 
 # Далі в цьому ж файлі — закриття порталу (on: province_occupied, коли провінцію $province забирають у легіону)

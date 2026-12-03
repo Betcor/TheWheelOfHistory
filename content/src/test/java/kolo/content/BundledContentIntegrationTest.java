@@ -152,6 +152,66 @@ class BundledContentIntegrationTest {
         assertThat(fromDisk.names().styles()).isEqualTo(PACK.names().styles());
         assertThat(fromDisk.names().stateForms()).isEqualTo(PACK.names().stateForms());
         assertThat(fromDisk.balance()).isEqualTo(PACK.balance());
+        assertThat(fromDisk.events().events()).isEqualTo(PACK.events().events());
+        assertThat(fromDisk.events().wheels()).isEqualTo(PACK.events().wheels());
+        assertThat(fromDisk.events().countryTemplates()).isEqualTo(PACK.events().countryTemplates());
+    }
+
+    @Test
+    void directorySourceLoadsNestedEventsAndTemplatesWithDeterministicHash(@TempDir Path dir) throws IOException {
+        for (String file : ContentLoader.FILES) {
+            try (InputStream in = BundledContentIntegrationTest.class.getResourceAsStream("/content/" + file)) {
+                assertThat(in).as(file).isNotNull();
+                Files.write(dir.resolve(file), in.readAllBytes());
+            }
+        }
+        Path internalDir = dir.resolve("events/internal");
+        Files.createDirectories(internalDir);
+        Files.writeString(internalDir.resolve("reform.yaml"), """
+                events:
+                  - id: reform_debate
+                    scope: country
+                    trigger: { pool: internal }
+                    conditions:
+                      all:
+                        - ideology: democracy
+                        - year: { at_least: 1975 }
+                    weight: 40
+                    title: Дебати про реформу
+                    text: У парламенті {country.genitive} спалахнули суперечки щодо реформ.
+                    choices:
+                      - id: pass
+                        text: Ухвалити реформу
+                        ai_weight: 60
+                        effects:
+                          - add_modifier: { target: "stat:stability", value: 5, duration: 3 }
+                      - id: postpone
+                        text: Відкласти
+                        ai_weight: 40
+                        default: true
+                        effects:
+                          - set_flag: reform_postponed
+                """);
+        Path tplDir = dir.resolve("templates/countries");
+        Files.createDirectories(tplDir);
+        Files.writeString(tplDir.resolve("legion.yaml"), """
+                id: infernal_legion
+                name: { root: азмор, form: republic }
+                ideology: infernal
+                control: npc
+                personality: { aggression: 100, trade: 0, caution: 0 }
+                stats: { stability: 100, legitimacy: 50 }
+                tech_branches: [infernal]
+                army: { strength: 200000, training: 5 }
+                tags: [extraordinary, infernal]
+                """);
+
+        ContentPack loaded = ContentLoader.load(ContentSource.directory(dir));
+
+        assertThat(loaded.hash()).isNotEqualTo(PACK.hash());
+        assertThat(ContentLoader.load(ContentSource.directory(dir)).hash()).isEqualTo(loaded.hash());
+        assertThat(loaded.events().events()).hasSize(1);
+        assertThat(loaded.events().countryTemplates()).hasSize(1);
     }
 
     private static boolean hasThreeCompatible(List<TraitDef> traits) {

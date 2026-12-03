@@ -625,6 +625,19 @@ final class Files {
     }
 
     ContentSource source() {
-        return name -> Optional.ofNullable(files.get(name)).map(text -> text.getBytes(StandardCharsets.UTF_8));
+        return new ContentSource() {
+            @Override
+            public Optional<byte[]> read(String name) {
+                return Optional.ofNullable(files.get(name)).map(text -> text.getBytes(StandardCharsets.UTF_8));
+            }
+
+            @Override
+            public java.util.List<String> list(String directory) {
+                String prefix = directory + "/";
+                return files.keySet().stream()
+                        .filter(key -> key.startsWith(prefix) && key.endsWith(".yaml"))
+                        .toList();
+            }
+        };
     }
 }

@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import kolo.engine.content.event.EventContent;
 import kolo.engine.error.Checks;
 import kolo.engine.error.ErrorCode;
 import kolo.engine.error.ErrorDetails;
@@ -50,6 +51,51 @@ public final class ContentPack {
     private final ReligionContent religions;
     private final MapContent map;
     private final BalanceDef balance;
+    private final EventContent events;
+
+    /** Конструктор без подій ({@link EventContent#EMPTY}) — зручно для фікстур генерації. */
+    public ContentPack(
+            String hash,
+            List<IdeologyDef> ideologies,
+            List<DoctrineDef> doctrines,
+            List<ResourceDef> resources,
+            List<TechBranchDef> techBranches,
+            List<DevelopmentLevelDef> developmentLevels,
+            List<NuclearStatusDef> nuclearStatuses,
+            List<GdpLevelDef> gdpLevels,
+            List<HdiLevelDef> hdiLevels,
+            List<ArmySizeDef> armySizes,
+            List<TrainingLevelDef> trainingLevels,
+            List<PersonKindDef> personKinds,
+            List<TraitDef> traits,
+            NameContent names,
+            BackstoryContent backstory,
+            StreakContent streaks,
+            ReligionContent religions,
+            MapContent map,
+            BalanceDef balance) {
+        this(
+                hash,
+                ideologies,
+                doctrines,
+                resources,
+                techBranches,
+                developmentLevels,
+                nuclearStatuses,
+                gdpLevels,
+                hdiLevels,
+                armySizes,
+                trainingLevels,
+                personKinds,
+                traits,
+                names,
+                backstory,
+                streaks,
+                religions,
+                map,
+                balance,
+                EventContent.EMPTY);
+    }
 
     /**
      * @param hash хеш вихідних файлів контенту
@@ -75,13 +121,15 @@ public final class ContentPack {
      *     держави; мітки релігій — джерело міток передісторії й типів постатей
      * @param map контент карти: шаблони, сітка, материки; найменший світ балансу вміщує мінімум провінцій кожного
      *     материка будь-якого шаблону, а сітка найбільшого — не більше {@link MapGridDef#MAX_CELLS} комірок
+     * @param events події, колеса наслідків і шаблони держав ({@code events/**}, {@code templates/countries/**})
      * @throws ValidationException якщо якась колекція порожня, id повторюється (зокрема id підкласифікацій різних
      *     ідеологій), бракує визначення галузі, рівня, статусу чи типу постаті, рівні ВВП, ІЛР, розміру армії
      *     чи вишколу не впорядковано від нижчого до вищого ({@link ErrorCode#OUT_OF_ORDER}), риса посилається на невідому рису,
      *     типу постаті не доступна жодна риса, форма державності посилається на невідому ідеологію чи
      *     підкласифікацію, підкласифікації не доступна жодна форма, фрагмент передісторії чи вага типу постаті
-     *     залежить від мітки без джерела, світська держава залежить від мітки, якої немає в ладу, або межі
-     *     кількості провінцій балансу не узгоджені з шаблонами карти ({@link ErrorCode#VALUE_OUT_OF_RANGE})
+     *     залежить від мітки без джерела, світська держава залежить від мітки, якої немає в ладу, межі кількості
+     *     провінцій балансу не узгоджені з шаблонами карти ({@link ErrorCode#VALUE_OUT_OF_RANGE}) або подія посилається
+     *     на невідому ідеологію, підкласифікацію, аспект, догмат, форму державності чи мітку без джерела
      */
     public ContentPack(
             String hash,
@@ -102,7 +150,8 @@ public final class ContentPack {
             StreakContent streaks,
             ReligionContent religions,
             MapContent map,
-            BalanceDef balance) {
+            BalanceDef balance,
+            EventContent events) {
         this.hash = Checks.notBlank("content.hash", hash);
 
         TreeMap<IdeologyId, IdeologyDef> ideologyMap = new TreeMap<>();
@@ -293,6 +342,50 @@ public final class ContentPack {
         this.balance = Objects.requireNonNull(balance, "balance");
         checkMapFitsWorld(map, balance.world());
         checkPlacementFitsWorld(map, balance.world());
+
+        this.events = Objects.requireNonNull(events, "events");
+        validateEvents(this.events, ideologyMap, owners, religions, names, known);
+    }
+
+    private static void validateEvents(
+            EventContent events,
+            TreeMap<IdeologyId, IdeologyDef> ideologies,
+            TreeMap<SubIdeologyId, IdeologyId> subIdeologyOwners,
+            ReligionContent religions,
+            NameContent names,
+            TreeSet<String> generationTags) {
+        for (IdeologyId ideology : events.referencedIdeologies()) {
+            if (!ideologies.containsKey(ideology)) {
+                throw unknown("events.ideology", ideology);
+            }
+        }
+        for (SubIdeologyId sub : events.referencedSubIdeologies()) {
+            if (!subIdeologyOwners.containsKey(sub)) {
+                throw unknown("events.sub_ideology", sub);
+            }
+        }
+        for (AspectId aspect : events.referencedAspects()) {
+            if (religions.aspect(aspect).isEmpty()) {
+                throw unknown("events.religion_aspect", aspect);
+            }
+        }
+        for (DogmaId dogma : events.referencedDogmas()) {
+            if (religions.dogma(dogma).isEmpty()) {
+                throw unknown("events.religion_dogma", dogma);
+            }
+        }
+        for (StateFormId form : events.referencedStateForms()) {
+            if (!names.stateForms().containsKey(form)) {
+                throw unknown("country_template.name.form", form);
+            }
+        }
+        TreeSet<String> eventKnownTags = new TreeSet<>(generationTags);
+        eventKnownTags.addAll(events.producedTags());
+        for (String tag : events.referencedTags()) {
+            if (!eventKnownTags.contains(tag)) {
+                throw unknown("events.tags", tag);
+            }
+        }
     }
 
     /**
@@ -556,6 +649,11 @@ public final class ContentPack {
     /** Числа балансу: колеса, стріки, коридор сили, кількості генерації, розмір світу. */
     public BalanceDef balance() {
         return balance;
+    }
+
+    /** Події, колеса наслідків і шаблони держав ({@code events/**}, {@code templates/countries/**}). */
+    public EventContent events() {
+        return events;
     }
 
     private static ValidationException unknown(String field, Object value) {

@@ -123,6 +123,13 @@ import kolo.engine.content.WheelBalanceDef;
 import kolo.engine.content.WorldBalanceDef;
 import kolo.engine.content.WorldClimateDef;
 import kolo.engine.content.WorldClimateId;
+import kolo.engine.content.event.CountryTemplateDef;
+import kolo.engine.content.event.CountryTemplateId;
+import kolo.engine.content.event.EventContent;
+import kolo.engine.content.event.EventDef;
+import kolo.engine.content.event.EventId;
+import kolo.engine.content.event.EventWheelDef;
+import kolo.engine.content.event.EventWheelId;
 import kolo.engine.error.ContentException;
 import kolo.engine.error.ErrorCode;
 import kolo.engine.error.ErrorDetails;
@@ -168,6 +175,8 @@ public final class ContentLoader {
     public static final String RELIGIONS = "religions.yaml";
     public static final String MAP = "map.yaml";
     public static final String BALANCE = "balance.yaml";
+    public static final String EVENTS_DIR = "events";
+    public static final String COUNTRY_TEMPLATES_DIR = "templates/countries";
 
     /** Усі файли контенту; кожен обов'язковий. */
     public static final List<String> FILES = List.of(
@@ -187,7 +196,7 @@ public final class ContentLoader {
             MAP,
             BALANCE);
 
-    private static final YAMLMapper MAPPER = createMapper();
+    static final YAMLMapper MAPPER = createMapper();
 
     private ContentLoader() {}
 
@@ -238,6 +247,7 @@ public final class ContentLoader {
                 kinds,
                 knownTags(backstory, map, streaks, religions, ideologies, levels, nuclear, gdp, hdi, army, training));
         BalanceDef balance = balance(parse(files, BALANCE, ContentYaml.BalanceFile.class));
+        EventContent events = loadEvents(source, files);
 
         // Повтори, пропуски й порожні колекції вже відловлено по файлах, з місцем помилки; тут — лише збирання.
         String hash = ContentHash.of(files);
@@ -263,7 +273,105 @@ public final class ContentLoader {
                         streaks,
                         religions,
                         map,
-                        balance));
+                        balance,
+                        events));
+    }
+
+    private static EventContent loadEvents(ContentSource source, SortedMap<String, byte[]> files) {
+        List<String> eventFiles = listSorted(source, EVENTS_DIR);
+        List<String> templateFiles = listSorted(source, COUNTRY_TEMPLATES_DIR);
+
+        List<EventDef> allEvents = new ArrayList<>();
+        List<EventWheelDef> allWheels = new ArrayList<>();
+        TreeMap<EventId, String> fileByEvent = new TreeMap<>();
+        TreeMap<EventWheelId, String> fileByWheel = new TreeMap<>();
+
+        for (String file : eventFiles) {
+            byte[] bytes = read(source, file);
+            files.put(file, bytes);
+            EventLoader.ParsedFile parsed = EventLoader.parse(file, bytes);
+            for (int i = 0; i < parsed.events().size(); i++) {
+                EventDef event = parsed.events().get(i);
+                if (fileByEvent.putIfAbsent(event.id(), file) != null) {
+                    throw invalid(
+                            file,
+                            "events[" + i + "].id",
+                            new ValidationException(
+                                    ErrorCode.DUPLICATE_ID, ErrorDetails.of("field", "event.id", "value", event.id())));
+                }
+                allEvents.add(event);
+            }
+            for (int i = 0; i < parsed.wheels().size(); i++) {
+                EventWheelDef wheel = parsed.wheels().get(i);
+                if (fileByWheel.putIfAbsent(wheel.id(), file) != null) {
+                    throw invalid(
+                            file,
+                            "wheels[" + i + "].id",
+                            new ValidationException(
+                                    ErrorCode.DUPLICATE_ID,
+                                    ErrorDetails.of("field", "event_wheel.id", "value", wheel.id())));
+                }
+                allWheels.add(wheel);
+            }
+        }
+
+        List<CountryTemplateDef> allTemplates = new ArrayList<>();
+        TreeMap<CountryTemplateId, String> fileByTemplate = new TreeMap<>();
+        for (String file : templateFiles) {
+            byte[] bytes = read(source, file);
+            files.put(file, bytes);
+            CountryTemplateDef template = CountryTemplateLoader.parse(file, bytes);
+            if (fileByTemplate.putIfAbsent(template.id(), file) != null) {
+                throw invalid(
+                        file,
+                        "id",
+                        new ValidationException(
+                                ErrorCode.DUPLICATE_ID,
+                                ErrorDetails.of("field", "country_template.id", "value", template.id())));
+            }
+            allTemplates.add(template);
+        }
+
+        try {
+            return new EventContent(allEvents, allWheels, allTemplates);
+        } catch (ValidationException e) {
+            String field = String.valueOf(e.details().getOrDefault("field", ""));
+            String file = resolveEventErrorFile(field, fileByEvent, fileByWheel);
+            throw invalid(file, field, e);
+        }
+    }
+
+    private static String resolveEventErrorFile(
+            String field, TreeMap<EventId, String> fileByEvent, TreeMap<EventWheelId, String> fileByWheel) {
+        if (field.startsWith("event.")) {
+            String rest = field.substring("event.".length());
+            int dot = rest.indexOf('.');
+            String rawId = dot < 0 ? rest : rest.substring(0, dot);
+            for (var entry : fileByEvent.entrySet()) {
+                if (entry.getKey().value().equals(rawId)) {
+                    return entry.getValue();
+                }
+            }
+        } else if (field.startsWith("wheel.")) {
+            String rest = field.substring("wheel.".length());
+            int dot = rest.indexOf('.');
+            String rawId = dot < 0 ? rest : rest.substring(0, dot);
+            for (var entry : fileByWheel.entrySet()) {
+                if (entry.getKey().value().equals(rawId)) {
+                    return entry.getValue();
+                }
+            }
+        }
+        return "*";
+    }
+
+    private static List<String> listSorted(ContentSource source, String directory) {
+        try {
+            TreeSet<String> sorted = new TreeSet<>(source.list(directory));
+            return List.copyOf(sorted);
+        } catch (IOException e) {
+            throw new ContentException(ErrorCode.CONTENT_READ_FAILED, ErrorDetails.of("file", directory), e);
+        }
     }
 
     // ---- Файли ----
@@ -1903,7 +2011,7 @@ public final class ContentLoader {
     // ---- Помилки ----
 
     /** Будує значення моделі; помилку значення прив'язує до файлу й місця в ньому. */
-    private static <T> T at(String file, String location, Supplier<T> build) {
+    static <T> T at(String file, String location, Supplier<T> build) {
         try {
             return build.get();
         } catch (ValidationException e) {
@@ -1911,7 +2019,7 @@ public final class ContentLoader {
         }
     }
 
-    private static ContentException invalid(String file, String location, ValidationException cause) {
+    static ContentException invalid(String file, String location, ValidationException cause) {
         TreeMap<String, Object> details = new TreeMap<>(cause.details());
         details.put("file", file);
         details.put("location", location);
@@ -1935,11 +2043,11 @@ public final class ContentLoader {
         return path.toString();
     }
 
-    private static ContentException malformed(String file, JsonLocation location, String problem) {
+    static ContentException malformed(String file, JsonLocation location, String problem) {
         return malformed(file, location, problem, null);
     }
 
-    private static ContentException malformed(String file, JsonLocation location, String problem, Throwable cause) {
+    static ContentException malformed(String file, JsonLocation location, String problem, Throwable cause) {
         JsonLocation where = location == null ? JsonLocation.NA : location;
         return new ContentException(
                 ErrorCode.CONTENT_MALFORMED,
