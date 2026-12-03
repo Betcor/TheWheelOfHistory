@@ -130,11 +130,14 @@ class BundledContentIntegrationTest {
 
     @Test
     void directorySourceGivesSameContentAndHash(@TempDir Path dir) throws IOException {
-        for (String file : ContentLoader.FILES) {
-            try (InputStream in = BundledContentIntegrationTest.class.getResourceAsStream("/content/" + file)) {
-                assertThat(in).as(file).isNotNull();
-                Files.write(dir.resolve(file), in.readAllBytes());
-            }
+        ContentSource bundled = ContentSource.bundled();
+        List<String> files = new ArrayList<>(ContentLoader.FILES);
+        files.addAll(bundled.list(ContentLoader.EVENTS_DIR));
+        files.addAll(bundled.list(ContentLoader.COUNTRY_TEMPLATES_DIR));
+        for (String file : files) {
+            Path target = dir.resolve(file);
+            Files.createDirectories(target.getParent());
+            Files.write(target, bundled.read(file).orElseThrow());
         }
 
         ContentPack fromDisk = ContentLoader.load(ContentSource.directory(dir));

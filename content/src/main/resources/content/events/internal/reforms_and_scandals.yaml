@@ -1,0 +1,228 @@
+# Внутрішні події: політичні скандали й адміністративні реформи (GD §12.1).
+# Поєднує миттєві ланцюги (trigger_event), відкладені наслідки (queue_event) і лічильник хвилі реформ.
+
+events:
+  - id: political_scandal
+    scope: country
+    trigger:
+      pool: internal
+    weight: 75
+    weight_tags:
+      authoritarian: 20
+      totalitarian: 15
+    cooldown: 7
+    importance: 2
+    title: Скандал у міністерствах
+    text: >-
+      У пресі та коридорах влади {country.genitive} випливли документи про розкрадання державних підрядів.
+      Імена високопосадовців опинилися в центрі гучного суспільного обговорення.
+    choices:
+      - id: open_inquiry
+        text: Провести відкрите розслідування
+        ai_weight: 50
+        outcome: { wheel: scandal_inquiry_wheel }
+      - id: cover_up
+        text: Приховати справу від розголосу
+        ai_weight: 50
+        default: true
+        outcome: { wheel: scandal_coverup_wheel }
+
+  - id: reform_momentum
+    scope: country
+    trigger: queued
+    cooldown: 10
+    importance: 2
+    title: Хвиля оновлення інституцій
+    text: >-
+      Рішуче очищення державного апарату {country.genitive} дало уряду рідкісний кредит довіри. Прихильники
+      модернізації скористалися моментом для оновлення процедур управління.
+    effects:
+      - add_modifier: { target: "stat:stability", value: 4, duration: 4 }
+      - add_modifier: { target: "stat:legitimacy", value: 5, duration: 4 }
+      - change_counter: { reform_wave: 1 }
+
+  - id: scandal_fallout
+    scope: country
+    trigger: queued
+    conditions:
+      flag: scandal_leaked
+    cooldown: 6
+    importance: 2
+    title: Викриття спроби замовчування
+    text: >-
+      Спроба приховати корупційну справу обернулася ще гучнішим витоком. Довіра громадян {country.genitive}
+      до урядових заяв помітно похитнулася.
+    effects:
+      - clear_flag: scandal_leaked
+      - add_modifier: { target: "stat:stability", value: -5, duration: 3 }
+      - add_modifier: { target: "stat:legitimacy", value: -6, duration: 3 }
+      - add_modifier: { target: "stat:influence", value: -4, duration: 3 }
+
+  - id: administrative_reform
+    scope: country
+    trigger:
+      pool: internal
+    weight: 65
+    weight_tags:
+      advanced: 20
+      high_hdi: 20
+    cooldown: 10
+    importance: 2
+    title: Проєкт адміністративної реформи
+    text: >-
+      Радники уряду {country_full.genitive} підготували план перебудови міністерств і місцевих адміністрацій,
+      аби скоротити тяганину та прискорити виконання державних рішень.
+    choices:
+      - id: deep_reform
+        text: Провести глибоку модернізацію управління
+        ai_weight: 50
+        outcome: { wheel: admin_reform_wheel }
+      - id: small_adjustments
+        text: Обмежитися точковими змінами
+        ai_weight: 50
+        default: true
+        effects:
+          - add_modifier: { target: "stat:stability", value: 2, duration: 2 }
+
+  - id: institutional_maturity
+    scope: country
+    trigger:
+      pool: internal
+    conditions:
+      counter:
+        reform_wave: { at_least: 2 }
+    weight: 80
+    once: true
+    importance: 3
+    title: Зрілість державних інституцій
+    text: >-
+      Послідовні реформи минулих років принесли плоди: управлінський апарат {country.genitive} здобув
+      репутацію передбачуваної й дієвої системи.
+    effects:
+      - add_modifier: { target: "stat:stability", value: 4, duration: 10 }
+      - add_modifier: { target: "stat:legitimacy", value: 4, duration: 10 }
+      - fate_tokens: 1
+
+wheels:
+  - id: scandal_inquiry_wheel
+    advantage:
+      - { stat: legitimacy, per: 20, value: 5 }
+      - { has_tag: democratic, value: 10 }
+    sectors:
+      - id: clean_sweep
+        tier: crit_success
+        weight: 10
+        quality: 90
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: 6, duration: 4 }
+          - trigger_event: { id: reform_momentum }
+      - id: guilty_punished
+        tier: success
+        weight: 35
+        quality: 70
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: 4, duration: 3 }
+          - add_modifier: { target: "stat:stability", value: -2, duration: 2 }
+      - id: compromise_report
+        tier: partial
+        weight: 30
+        quality: 50
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -2, duration: 2 }
+      - id: public_outrage
+        tier: fail
+        weight: 15
+        quality: 25
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -5, duration: 3 }
+          - add_modifier: { target: "stat:stability", value: -4, duration: 3 }
+      - id: cabinet_crisis
+        tier: crit_fail
+        weight: 10
+        quality: 10
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -8, duration: 4 }
+          - add_modifier: { target: "stat:stability", value: -7, duration: 4 }
+
+  - id: scandal_coverup_wheel
+    advantage:
+      - { has_tag: totalitarian, value: 15 }
+      - { has_tag: authoritarian, value: 10 }
+    sectors:
+      - id: buried
+        tier: crit_success
+        weight: 15
+        quality: 80
+        effects:
+          - add_modifier: { target: "stat:stability", value: 2, duration: 2 }
+      - id: quieted
+        tier: success
+        weight: 30
+        quality: 60
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -1, duration: 2 }
+      - id: rumors
+        tier: partial
+        weight: 25
+        quality: 45
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -3, duration: 3 }
+      - id: leaked
+        tier: fail
+        weight: 20
+        quality: 20
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -6, duration: 3 }
+          - set_flag: scandal_leaked
+          - queue_event: { id: scandal_fallout, delay: { from: 1, to: 2 } }
+      - id: exposed
+        tier: crit_fail
+        weight: 10
+        quality: 5
+        effects:
+          - add_modifier: { target: "stat:legitimacy", value: -10, duration: 4 }
+          - add_modifier: { target: "stat:stability", value: -6, duration: 3 }
+          - set_flag: scandal_leaked
+          - queue_event: { id: scandal_fallout, delay: { from: 1, to: 2 } }
+
+  - id: admin_reform_wheel
+    advantage:
+      - { stat: hdi, per: 20, value: 5 }
+      - { has_tag: technocracy, value: 15 }
+    sectors:
+      - id: model_state
+        tier: crit_success
+        weight: 10
+        quality: 90
+        effects:
+          - add_modifier: { target: "stat:stability", value: 6, duration: 5 }
+          - add_modifier: { target: "stat:legitimacy", value: 5, duration: 5 }
+          - change_counter: { reform_wave: 1 }
+      - id: modernized
+        tier: success
+        weight: 35
+        quality: 70
+        effects:
+          - add_modifier: { target: "stat:stability", value: 3, duration: 4 }
+          - add_modifier: { target: "stat:legitimacy", value: 3, duration: 4 }
+          - change_counter: { reform_wave: 1 }
+      - id: mixed_results
+        tier: partial
+        weight: 30
+        quality: 50
+        effects:
+          - add_modifier: { target: "stat:stability", value: -1, duration: 2 }
+      - id: bureaucratic_sabotage
+        tier: fail
+        weight: 15
+        quality: 25
+        effects:
+          - add_modifier: { target: "stat:stability", value: -4, duration: 3 }
+          - add_modifier: { target: "stat:legitimacy", value: -3, duration: 3 }
+      - id: reform_collapse
+        tier: crit_fail
+        weight: 10
+        quality: 10
+        effects:
+          - add_modifier: { target: "stat:stability", value: -7, duration: 4 }
+          - add_modifier: { target: "stat:legitimacy", value: -5, duration: 4 }

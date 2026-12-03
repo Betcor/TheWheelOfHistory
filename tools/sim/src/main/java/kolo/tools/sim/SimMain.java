@@ -8,10 +8,11 @@ import java.util.stream.Collectors;
 import kolo.engine.error.GameException;
 
 /**
- * CLI headless-інструментів: {@code country --seed N} — згенерувати державу за seed.
+ * CLI headless-інструментів: {@code country --seed N} — згенерувати державу за seed; {@code events --check} і
+ * {@code events --simulate} — лінтер та симуляція подій.
  *
- * <p>Коди виходу: {@value #OK} — успіх, {@value #GAME_ERROR} — помилка гри (контент невалідний, порушено
- * інваріант), {@value #USAGE_ERROR} — неправильний виклик.
+ * <p>Коди виходу: {@value #OK} — успіх, {@value #GAME_ERROR} — помилка гри або лінтера (контент невалідний,
+ * порушено інваріант), {@value #USAGE_ERROR} — неправильний виклик.
  */
 public final class SimMain {
 
@@ -32,15 +33,19 @@ public final class SimMain {
                 throw new UsageException("error.usage.missing_command");
             }
             List<String> rest = Arrays.asList(args).subList(1, args.length);
-            switch (args[0]) {
+            return switch (args[0]) {
                 case "country" -> {
                     CountryOptions options = CountryOptions.parse(rest);
                     CountryCommand.render(CountryCommand.run(options), options).forEach(out::println);
+                    yield OK;
                 }
-                case "--help", "help" -> out.println(SimText.text("usage"));
+                case "events" -> EventsCommand.run(EventsOptions.parse(rest), out, err);
+                case "--help", "help" -> {
+                    out.println(SimText.text("usage"));
+                    yield OK;
+                }
                 default -> throw new UsageException("error.usage.unknown_command", args[0]);
-            }
-            return OK;
+            };
         } catch (UsageException e) {
             err.println(e.text());
             err.println(SimText.text("usage"));

@@ -20,6 +20,7 @@ import kolo.engine.state.NpcShare;
 import kolo.engine.state.TurnTimer;
 import kolo.engine.state.WorldLimits;
 import kolo.engine.state.WorldState;
+import kolo.engine.turn.TurnPipeline;
 import kolo.protocol.message.LobbyInfo;
 import kolo.protocol.message.LobbySetup;
 import kolo.protocol.message.PlayerInfo;
@@ -267,10 +268,11 @@ class SessionActorTest {
             assertThat(store.turns()).extracting(SavedTurn::turn).containsExactly(0, 1, 2, 3);
             WorldState latest = store.loadLatest().state();
             assertThat(latest.turn()).isEqualTo(3);
-            WorldState initial = store.loadState(0).orElseThrow().state();
-            initial.setTurn(3);
-            // Порожні роки змінюють лише номер року.
-            assertThat(latest).isEqualTo(initial);
+            WorldState expected = store.loadState(0).orElseThrow().state();
+            for (int turn = 0; turn < 3; turn++) {
+                expected = TurnPipeline.resolve(expected, TestServers.CONTENT).newState();
+            }
+            assertThat(latest).isEqualTo(expected);
         }
     }
 

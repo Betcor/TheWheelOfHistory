@@ -1,0 +1,113 @@
+# Внутрішні події: культурний розквіт, наукові прориви й відтік кадрів (GD §12.1).
+
+events:
+  - id: cultural_renaissance
+    scope: country
+    trigger:
+      pool: internal
+    conditions:
+      stat:
+        hdi: { at_least: 50 }
+    weight: 60
+    weight_tags:
+      high_hdi: 30
+      rich: 20
+    cooldown: 12
+    importance: 2
+    title: Культурний підйом
+    text: >-
+      У {year} році театри, видавництва та кіностудії {country.genitive} пережили несподіваний творчий розквіт.
+      Нові твори привернули увагу далеко за межами країни.
+    effects:
+      - add_modifier: { target: "stat:hdi", value: 3, duration: 4 }
+      - add_modifier: { target: "stat:influence", value: 5, duration: 4 }
+      - add_modifier: { target: "stat:stability", value: 3, duration: 3 }
+
+  - id: scientific_breakthrough
+    scope: country
+    trigger:
+      pool: internal
+    conditions:
+      any:
+        - development: { branch: energy_science, at_least: 0 }
+        - stat: { hdi: { at_least: 55 } }
+    weight: 55
+    weight_tags:
+      advanced: 35
+      high_hdi: 25
+    cooldown: 10
+    importance: 2
+    title: Відкриття в наукових лабораторіях
+    text: >-
+      Дослідники провідних інститутів {country.genitive} оприлюднили результати багаторічних експериментів,
+      які обіцяли практичну віддачу для промисловості й медицини.
+    outcome: { wheel: science_breakthrough_wheel }
+
+  - id: brain_drain
+    scope: country
+    trigger:
+      pool: internal
+    conditions:
+      any:
+        - stat: { hdi: { below: 60 } }
+        - has_tag: poor
+    weight: 55
+    weight_tags:
+      poor: 35
+      low_hdi: 25
+      backward: 20
+    cooldown: 10
+    importance: 1
+    title: Відтік молодих фахівців
+    text: >-
+      Інженери, лікарі й викладачі університетів {country.genitive} дедалі частіше приймали запрошення на
+      роботу за кордон у пошуках кращих умов і вищої платні.
+    choices:
+      - id: state_grants
+        text: Заснувати державні стипендії
+        ai_weight: 45
+        effects:
+          - add_modifier: { target: "stat:hdi", value: 2, duration: 3 }
+          - add_modifier: { target: "stat:science", value: 3, duration: 3 }
+          - add_modifier: { target: "stat:stability", value: -2, duration: 2 }
+      - id: ignore_emigration
+        text: Не перешкоджати виїзду фахівців
+        ai_weight: 55
+        default: true
+        effects:
+          - add_modifier: { target: "stat:science", value: -4, duration: 4 }
+          - add_modifier: { target: "stat:hdi", value: -2, duration: 3 }
+
+wheels:
+  - id: science_breakthrough_wheel
+    advantage:
+      - { stat: hdi, per: 20, value: 5 }
+      - { has_tag: advanced, value: 15 }
+    sectors:
+      - id: landmark_discovery
+        tier: crit_success
+        weight: 10
+        quality: 95
+        effects:
+          - add_modifier: { target: "stat:science", value: 8, duration: 5 }
+          - add_modifier: { target: "stat:influence", value: 6, duration: 5 }
+          - fate_tokens: 1
+      - id: solid_advance
+        tier: success
+        weight: 40
+        quality: 75
+        effects:
+          - add_modifier: { target: "stat:science", value: 5, duration: 4 }
+          - add_modifier: { target: "stat:influence", value: 3, duration: 3 }
+      - id: modest_findings
+        tier: partial
+        weight: 35
+        quality: 50
+        effects:
+          - add_modifier: { target: "stat:science", value: 2, duration: 3 }
+      - id: failed_experiment
+        tier: fail
+        weight: 15
+        quality: 30
+        effects:
+          - add_modifier: { target: "stat:science", value: -2, duration: 2 }

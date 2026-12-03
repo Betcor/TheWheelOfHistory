@@ -31,11 +31,24 @@ class SimSmokeTest {
     }
 
     @Test
+    void eventsCommandsRunThroughCli() {
+        Run check = run("events", "--check");
+        assertThat(check.code()).isEqualTo(SimMain.OK);
+        assertThat(check.out()).contains("Події:", "Перевірка подій пройшла");
+        assertThat(check.err()).isEmpty();
+
+        Run sim = run("events", "--simulate", "5", "--runs", "2", "--seed", "1", "--npc", "few");
+        assertThat(sim.code()).isEqualTo(SimMain.OK);
+        assertThat(sim.out()).contains("Симуляція подій:", "Частота подій:");
+        assertThat(sim.err()).isEmpty();
+    }
+
+    @Test
     void helpPrintsUsage() {
         Run run = run("--help");
 
         assertThat(run.code()).isEqualTo(SimMain.OK);
-        assertThat(run.out()).contains("country --seed");
+        assertThat(run.out()).contains("country --seed", "events --check", "events --simulate");
     }
 
     @Test
@@ -45,6 +58,9 @@ class SimSmokeTest {
         assertUsage(run("country"));
         assertUsage(run("country", "--seed", "x"));
         assertUsage(run("country", "--seed", "1", "--npc", "few", "--country", "39"));
+        assertUsage(run("events"));
+        assertUsage(run("events", "--check", "--simulate", "10"));
+        assertUsage(run("events", "--check", "--runs", "5"));
     }
 
     @Test
