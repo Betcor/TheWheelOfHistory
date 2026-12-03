@@ -2353,6 +2353,30 @@ class ContentLoaderTest {
     }
 
     @Test
+    void loadsEventsBalanceAndRejectsInvalidValues() {
+        var events = ContentLoader.load(Files.valid().source()).balance().events();
+        assertThat(events.globalInterval()).hasSize(2);
+        assertThat(events.internalPerYear().min()).isEqualTo(1);
+        assertThat(events.internalPerYear().max()).isEqualTo(2);
+        assertThat(events.maxChainDepth()).isEqualTo(3);
+        assertThat(events.extraordinaryMinTurn()).isEqualTo(10);
+        assertThat(events.extraordinaryCooldownYears()).isEqualTo(25);
+
+        assertContentError(
+                balance(Files.BALANCE.replaceAll("(?s)events:.*", "")),
+                ErrorCode.INVALID_CONTENT,
+                Map.of("location", "events", "cause", "blank_value"));
+        assertContentError(
+                balance(Files.BALANCE.replace("weight_bp: 5000", "weight_bp: 4000")),
+                ErrorCode.INVALID_CONTENT,
+                Map.of("location", "events", "cause", "value_out_of_range"));
+        assertContentError(
+                balance(Files.BALANCE.replace("max_chain_depth: 3", "max_chain_depth: 0")),
+                ErrorCode.INVALID_CONTENT,
+                Map.of("location", "events", "cause", "value_out_of_range"));
+    }
+
+    @Test
     void invalidTurnTimersAreRejected() {
         assertContentError(
                 balance(Files.BALANCE.replaceAll("(?s)turn_timers:.*", "")),

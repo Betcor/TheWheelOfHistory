@@ -50,6 +50,7 @@ import kolo.engine.content.DoctrineDef;
 import kolo.engine.content.DoctrineId;
 import kolo.engine.content.DogmaDef;
 import kolo.engine.content.DogmaId;
+import kolo.engine.content.EventBalanceDef;
 import kolo.engine.content.FaithFormDef;
 import kolo.engine.content.FaithFormId;
 import kolo.engine.content.FertilityDef;
@@ -1475,10 +1476,45 @@ public final class ContentLoader {
         List<Integer> async = seconds("turn_timers.async_hours", timersYaml.asyncHours(), 60 * 60);
         TurnTimersDef timers = at(BALANCE, "turn_timers", () -> new TurnTimersDef(live, async));
 
+        ContentYaml.EventsBalance eventsYaml = section("events", yaml.events());
+        List<EventBalanceDef.GlobalIntervalDef> globalInterval = list(
+                BALANCE,
+                "events.global_interval",
+                eventsYaml.globalInterval(),
+                (location, row) -> at(
+                        BALANCE,
+                        location,
+                        () -> new EventBalanceDef.GlobalIntervalDef(
+                                required("years", row.years()), required("weight_bp", row.weightBp()))));
+        CountRange internalPerYear = at(BALANCE, "events.internal_per_year", () -> count(eventsYaml.internalPerYear()));
+        CountRange religionPerYear = at(BALANCE, "events.religion_per_year", () -> count(eventsYaml.religionPerYear()));
+        ContentYaml.ExtraordinaryBalance extraYaml =
+                required(BALANCE, "events", "extraordinary", eventsYaml.extraordinary());
+        EventBalanceDef eventsBalance = at(
+                BALANCE,
+                "events",
+                () -> new EventBalanceDef(
+                        globalInterval,
+                        internalPerYear,
+                        religionPerYear,
+                        required("events.max_chain_depth", eventsYaml.maxChainDepth()),
+                        required("events.extraordinary.min_turn", extraYaml.minTurn()),
+                        required("events.extraordinary.cooldown_years", extraYaml.cooldownYears())));
+
         return at(
                 BALANCE,
                 "",
-                () -> BalanceDef.of(wheel, streaks, corridors, generation, religion, world, resources, power, timers));
+                () -> BalanceDef.of(
+                        wheel,
+                        streaks,
+                        corridors,
+                        generation,
+                        religion,
+                        world,
+                        resources,
+                        power,
+                        timers,
+                        eventsBalance));
     }
 
     /** Тривалості в секундах з хвилин чи годин; завеликі впираються в {@link Integer#MAX_VALUE} і не пройдуть межі. */

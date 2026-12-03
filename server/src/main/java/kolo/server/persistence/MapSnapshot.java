@@ -29,7 +29,7 @@ public final class MapSnapshot {
     }
 
     /**
-     * Читає карту зі снапшота.
+     * Читає карту зі снапшота; підтримує міграцію зі старіших версій схеми без зміни хешу карти.
      *
      * @throws SaveVersionException якщо снапшот записано новішою версією схеми
      * @throws SaveFileException з {@link ErrorCode#SAVE_MALFORMED}, якщо снапшот пошкоджений або не канонічний
@@ -37,12 +37,14 @@ public final class MapSnapshot {
     public static MapSnapshot read(byte[] json) {
         byte[] bytes = json.clone();
         SnapshotNode root = SnapshotReader.parse(SnapshotReader.MAP, bytes);
-        MapSnapshot snapshot = of(SnapshotReader.map(root));
+        int schemaVersion = root.field("schema_version").intValue();
+        GameMap map = SnapshotReader.map(root);
+        byte[] canonical = SnapshotWriter.map(map, schemaVersion);
         // Лише канонічний запис: інакше хеш прочитаного не збігався б із хешем того самого стану, записаного знову.
-        if (!Arrays.equals(snapshot.json, bytes)) {
+        if (!Arrays.equals(canonical, bytes)) {
             throw root.malformed("not_canonical");
         }
-        return snapshot;
+        return new MapSnapshot(map, bytes);
     }
 
     public GameMap map() {

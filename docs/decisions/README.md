@@ -58,3 +58,4 @@
 | [0052](0052-okremyi-server-u-docker.md) | Окремий сервер у Docker | `docker/`, `DedicatedServerMain`, `DockerfileTest` |
 | [0053](0053-faza-heneratsii-i-kartka-derzhavy.md) | Фаза генерації, екран генерації й картка держави (протокол v7) | `CountryCard`, `ServerMessage.OwnCountry`, `YearPhase.GENERATION`, `GenerationScreen`, `client/generation` |
 | [0055](0055-model-i-zavantazhuvach-podii.md) | Модель подій і завантажувач `events/**` і `templates/countries/**` | `engine/content/event`, `EventLoader`, `CountryTemplateLoader`, `ContentSource.list` |
+| [0056](0056-rushii-podii.md) | Рушій подій, схема стану v2 і міграція снапшотів v1 → v2 | `engine/system/event`, `engine/order`, `engine/turn`, `WorldState` v2, `SnapshotReader` |

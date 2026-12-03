@@ -21,6 +21,7 @@ public final class WorldInvariants {
         checkCountries(state);
         checkPeople(state);
         checkReligions(state);
+        checkEvents(state);
         checkIdSequence(state);
     }
 
@@ -44,6 +45,7 @@ public final class WorldInvariants {
                     province.id().value());
             requireCountry(state, province.owner(), "province_owner", province.id());
             requireCountry(state, province.controller(), "province_controller", province.id());
+            checkFlags(province.flags(), state.turn(), "province_flags");
         }
     }
 
@@ -75,6 +77,7 @@ public final class WorldInvariants {
                 require(found != null && found.country().equals(country.id()), "country_people", person.value());
             }
             require(new TreeSet<>(country.people()).size() == country.people().size(), "country_people_unique", id);
+            checkFlags(country.flags(), state.turn(), "country_flags");
         }
     }
 
@@ -104,18 +107,56 @@ public final class WorldInvariants {
                     state.provinces().containsKey(religion.holyCenter()),
                     "holy_center",
                     religion.id().value());
+            checkFlags(religion.flags(), state.turn(), "religion_flags");
         }
     }
 
-    // Держави, люди й релігії беруть номери з одного лічильника: номери не повторюються й менші за лічильник.
+    private static void checkEvents(WorldState state) {
+        checkFlags(state.flags(), state.turn(), "world_flags");
+        for (Map.Entry<FiredEventKey, FiredEventRecord> entry :
+                state.firedEvents().entrySet()) {
+            require(
+                    entry.getValue().lastTurn() <= state.turn(),
+                    "fired_event_turn",
+                    entry.getKey().eventId().value());
+        }
+        for (Map.Entry<EventInstanceId, PendingEventChoice> entry :
+                state.pendingChoices().entrySet()) {
+            PendingEventChoice choice = entry.getValue();
+            require(
+                    entry.getKey().equals(choice.id()),
+                    "pending_choice_key",
+                    choice.id().value());
+            require(
+                    choice.createdTurn() <= state.turn(),
+                    "pending_choice_turn",
+                    choice.id().value());
+            choice.chooser()
+                    .ifPresent(c -> require(state.countries().containsKey(c), "pending_choice_chooser", c.value()));
+        }
+        state.lastExtraordinaryTurn().ifPresent(turn -> require(turn <= state.turn(), "last_extraordinary_turn", turn));
+    }
+
+    private static void checkFlags(Map<String, Integer> flags, int currentTurn, String check) {
+        for (Map.Entry<String, Integer> entry : flags.entrySet()) {
+            Integer setTurn = entry.getValue();
+            require(setTurn != null && setTurn >= 0 && setTurn <= currentTurn, check, entry.getKey());
+        }
+    }
+
+    // Усі id сутностей, черги й очікуваних виборів беруть номери з одного лічильника: не повторюються й менші за нього.
     private static void checkIdSequence(WorldState state) {
         TreeSet<Long> numbers = new TreeSet<>();
         state.countries().keySet().forEach(id -> numbers.add(id.number()));
         state.people().keySet().forEach(id -> numbers.add(id.number()));
         state.religions().keySet().forEach(id -> numbers.add(id.number()));
+        state.pendingChoices().keySet().forEach(id -> numbers.add(id.number()));
+        state.eventQueue().forEach(queued -> numbers.add(queued.seq()));
         int issued = state.countries().size()
                 + state.people().size()
-                + state.religions().size();
+                + state.religions().size()
+                + state.pendingChoices().size()
+                + state.eventQueue().size();
         require(numbers.size() == issued, "id_seq_unique", issued);
         require(numbers.isEmpty() || state.nextIdSeq() > numbers.last(), "next_id_seq", state.nextIdSeq());
     }

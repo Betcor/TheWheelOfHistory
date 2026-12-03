@@ -295,6 +295,16 @@ final class Files {
             turn_timers:
               live_minutes: [2, 5]
               async_hours: [12, 24]
+            events:
+              global_interval:
+                - { years: 3, weight_bp: 5000 }
+                - { years: 5, weight_bp: 5000 }
+              internal_per_year: { min: 1, max: 2 }
+              religion_per_year: { min: 1, max: 1 }
+              max_chain_depth: 3
+              extraordinary:
+                min_turn: 10
+                cooldown_years: 25
             """;
 
     static final String MAP = """

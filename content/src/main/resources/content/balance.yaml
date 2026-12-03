@@ -144,3 +144,26 @@ turn_timers:
   live_minutes: [2, 3, 4, 5]
   # «Асинхронний», години на хід (для гри через сервер).
   async_hours: [12, 18, 24]
+
+# Рушій подій (GD §12.1, §17.1, §26–27, ADR 0018).
+events:
+  # Колесо інтервалу між глобальними подіями, років → вага в bp (сума 10 000; GD §17.1).
+  global_interval:
+    - { years: 3, weight_bp: 800 }
+    - { years: 4, weight_bp: 1200 }
+    - { years: 5, weight_bp: 1600 }
+    - { years: 6, weight_bp: 1800 }
+    - { years: 7, weight_bp: 1600 }
+    - { years: 8, weight_bp: 1200 }
+    - { years: 9, weight_bp: 1000 }
+    - { years: 10, weight_bp: 800 }
+  # Кількість внутрішніх подій на державу щороку: рівноймовірно від min до max (GD §12.1).
+  internal_per_year: { min: 1, max: 2 }
+  # Кількість релігійних подій на державу з вірою й на релігію щороку (GD §26.2; запропоновано 1).
+  religion_per_year: { min: 1, max: 1 }
+  # Найбільша глибина миттєвих викликів trigger_event у межах року; глибше — у чергу на наступний рік (запропоновано).
+  max_chain_depth: 3
+  # Ліміти надзвичайних подій (GD §27.1; запропоновано): не раніше min_turn, пауза cooldown_years у світі.
+  extraordinary:
+    min_turn: 10
+    cooldown_years: 25

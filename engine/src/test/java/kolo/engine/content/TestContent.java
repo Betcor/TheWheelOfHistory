@@ -292,7 +292,8 @@ final class TestContent {
                 TestMaps.BALANCE,
                 TestResources.BALANCE,
                 TestPower.BUDGET,
-                TestPower.TIMERS);
+                TestPower.TIMERS,
+                TestPower.EVENTS);
     }
 
     static ContentPack pack(List<IdeologyDef> ideologies) {

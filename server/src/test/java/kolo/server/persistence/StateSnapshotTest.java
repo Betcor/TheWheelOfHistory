@@ -6,9 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import kolo.engine.content.event.EventId;
 import kolo.engine.error.ErrorCode;
 import kolo.engine.error.SaveFileException;
 import kolo.engine.error.SaveVersionException;
@@ -17,8 +22,15 @@ import kolo.engine.modifier.ModifierSource;
 import kolo.engine.modifier.ModifierTarget;
 import kolo.engine.modifier.SourceKind;
 import kolo.engine.state.Country;
+import kolo.engine.state.EventInstanceId;
+import kolo.engine.state.EventTarget;
+import kolo.engine.state.EventVar;
 import kolo.engine.state.GameMap;
+import kolo.engine.state.PendingEventChoice;
 import kolo.engine.state.Province;
+import kolo.engine.state.QueuedEvent;
+import kolo.engine.state.Religion;
+import kolo.engine.state.RollId;
 import kolo.engine.state.Season;
 import kolo.engine.state.WorldState;
 import kolo.engine.wheel.AppliedModifier;
@@ -27,6 +39,7 @@ import kolo.engine.wheel.RollRecord;
 import kolo.engine.wheel.RolledSector;
 import kolo.engine.wheel.WheelKind;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class StateSnapshotTest {
 
@@ -210,6 +223,93 @@ class StateSnapshotTest {
         assertMalformed(json, MAP, "$", "not_canonical");
     }
 
+    @Test
+    void eventEngineStateRoundTripsInSchemaV2() {
+        WorldState state = STATE.deepCopy();
+        state.tags().add("world_scar");
+        state.flags().put("portal_open", 0);
+        state.counters().put("omen_stage", 2L);
+        Country first = state.countries().firstEntry().getValue();
+        first.flags().put("reformed", 0);
+        first.counters().put("unrest", 4L);
+        Province cap = state.provinces().get(first.capital());
+        cap.flags().put("blessed", 0);
+        cap.counters().put("devastation", 3L);
+        Religion rel = state.religions().firstEntry().getValue();
+        state.religions().put(rel.id(), rel.withFlags(Map.of("council", 0)).withCounters(Map.of("fervor", 7L)));
+        state.recordEventFired(new EventId("omen"), EventTarget.WORLD, 0);
+        state.recordEventFired(new EventId("local_crisis"), EventTarget.of(first.id()), 0);
+        long qSeq = state.takeId();
+        TreeMap<String, EventVar> vars = new TreeMap<>();
+        vars.put("country", EventVar.of(first.id()));
+        vars.put("province", EventVar.of(cap.id()));
+        vars.put("religion", EventVar.of(rel.id()));
+        vars.put("note", EventVar.of("знамення"));
+        state.eventQueue().add(new QueuedEvent(3, qSeq, new EventId("breach"), EventTarget.of(rel.id()), vars));
+        EventInstanceId choiceId = EventInstanceId.of(state.takeId());
+        state.pendingChoices()
+                .put(
+                        choiceId,
+                        new PendingEventChoice(
+                                choiceId,
+                                new EventId("crisis_choice"),
+                                EventTarget.of(first.id()),
+                                Optional.of(first.id()),
+                                0,
+                                vars));
+        state.setNextGlobalEventTurn(5);
+        state.setLastExtraordinaryTurn(0);
+
+        RollRecord withId = seasonRoll().withId(RollId.of(state.takeId()));
+        WorldState enriched = withWorldRoll(state, withId);
+
+        StateSnapshot snap = StateSnapshot.of(enriched, MAP);
+        StateSnapshot read = StateSnapshot.read(snap.json(), MAP);
+
+        assertThat(read.state()).isEqualTo(enriched);
+        assertThat(read.hash()).isEqualTo(snap.hash());
+        assertThat(read.state().generationRolls().getLast().id()).isEqualTo(withId.id());
+    }
+
+    @Test
+    void migratesSchemaV1MapAndStateToCurrentVersion(@TempDir Path dir) {
+        byte[] v1MapBytes = SnapshotWriter.map(STATE.map(), 1);
+        MapSnapshot v1Map = MapSnapshot.read(v1MapBytes);
+        assertThat(v1Map.hash()).isEqualTo(Sha256.hex(v1MapBytes));
+
+        // Будуємо справжній снапшот схеми 1: без полів рушія подій і без id у записах коліс.
+        byte[] v1StateBytes = SnapshotJson.edit(StateSnapshot.of(STATE, v1Map).json(), root -> {
+            root.put("schema_version", 1);
+            root.remove(List.of(
+                    "tags",
+                    "flags",
+                    "counters",
+                    "event_queue",
+                    "fired_events",
+                    "pending_choices",
+                    "next_global_event_turn",
+                    "last_extraordinary_turn"));
+            root.get("countries").forEach(node -> {
+                ObjectNode obj = (ObjectNode) node;
+                obj.remove(List.of("flags", "counters"));
+                obj.get("generation_rolls").forEach(r -> ((ObjectNode) r).remove("id"));
+            });
+            root.get("provinces").forEach(node -> ((ObjectNode) node).remove(List.of("flags", "counters")));
+            root.get("religions").forEach(node -> ((ObjectNode) node).remove(List.of("flags", "counters")));
+            root.get("generation_rolls").forEach(r -> ((ObjectNode) r).remove("id"));
+        });
+
+        StateSnapshot migrated = StateSnapshot.read(v1StateBytes, v1Map);
+
+        assertThat(migrated.state().schemaVersion()).isEqualTo(WorldState.SCHEMA_VERSION);
+        assertThat(migrated.state()).isEqualTo(STATE);
+        assertThat(migrated.state().flags()).isEmpty();
+        assertThat(migrated.state().eventQueue()).isEmpty();
+        assertThat(migrated.state().nextGlobalEventTurn()).isEmpty();
+        // Повторне читання мігрованого v2 снапшота проходить сувору канонічну перевірку.
+        assertThat(StateSnapshot.read(migrated.json(), v1Map).hash()).isEqualTo(migrated.hash());
+    }
+
     private static RollRecord seasonRoll() {
         return new RollRecord(
                 new WheelKind("battle"),
@@ -238,7 +338,15 @@ class StateSnapshotTest {
                 state.provinces(),
                 state.people(),
                 state.religions(),
-                rolls);
+                rolls,
+                state.tags(),
+                state.flags(),
+                state.counters(),
+                state.eventQueue(),
+                state.firedEvents(),
+                state.pendingChoices(),
+                state.nextGlobalEventTurn(),
+                state.lastExtraordinaryTurn());
     }
 
     private static byte[] edit(Consumer<ObjectNode> change) {

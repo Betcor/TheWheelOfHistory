@@ -52,19 +52,20 @@ public final class StateSnapshot {
     public static StateSnapshot read(byte[] json, MapSnapshot map) {
         byte[] bytes = json.clone();
         SnapshotNode root = SnapshotReader.parse(SnapshotReader.STATE, bytes);
+        int schemaVersion = root.field("schema_version").intValue();
         SnapshotNode mapHash = root.field("map_hash");
         if (!mapHash.text().equals(map.hash())) {
             throw mapHash.malformed("map_hash_mismatch");
         }
-        WorldState state = SnapshotReader.state(root, map.map());
+        WorldState state = SnapshotReader.state(root, map.map(), schemaVersion);
         try {
             WorldInvariants.check(state);
         } catch (InvariantViolationException e) {
             throw root.because(e);
         }
         StateSnapshot snapshot = new StateSnapshot(state, SnapshotWriter.state(state, map.hash()));
-        // Лише канонічний запис: інакше хеш прочитаного не збігався б із хешем того самого стану, записаного знову.
-        if (!Arrays.equals(snapshot.json, bytes)) {
+        // Для поточної схеми — лише канонічний запис; старі версії вже мігровано до WorldState.SCHEMA_VERSION.
+        if (schemaVersion == WorldState.SCHEMA_VERSION && !Arrays.equals(snapshot.json, bytes)) {
             throw root.malformed("not_canonical");
         }
         return snapshot;

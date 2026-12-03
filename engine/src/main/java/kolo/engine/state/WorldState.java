@@ -1,10 +1,16 @@
 package kolo.engine.state;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.SortedMap;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import kolo.engine.content.event.EventId;
 import kolo.engine.error.Checks;
 import kolo.engine.wheel.RollRecord;
 
@@ -19,7 +25,7 @@ import kolo.engine.wheel.RollRecord;
 public final class WorldState {
 
     /** Версія схеми стану; зміна структури підвищує її й додає міграцію снапшота. */
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     /** Календарний рік ходу 0: гра починається 01.01.1970. */
     public static final int START_YEAR = 1970;
@@ -35,6 +41,14 @@ public final class WorldState {
     private final TreeMap<PersonId, Person> people;
     private final TreeMap<ReligionId, Religion> religions;
     private final List<RollRecord> generationRolls;
+    private final TreeSet<String> tags;
+    private final TreeMap<String, Integer> flags;
+    private final TreeMap<String, Long> counters;
+    private final TreeSet<QueuedEvent> eventQueue;
+    private final TreeMap<FiredEventKey, FiredEventRecord> firedEvents;
+    private final TreeMap<EventInstanceId, PendingEventChoice> pendingChoices;
+    private OptionalInt nextGlobalEventTurn;
+    private OptionalInt lastExtraordinaryTurn;
 
     /**
      * @param contentHash хеш контенту, з яким створено світ; клієнт і сервер звіряють його
@@ -56,6 +70,48 @@ public final class WorldState {
             Map<PersonId, Person> people,
             Map<ReligionId, Religion> religions,
             List<RollRecord> generationRolls) {
+        this(
+                schemaVersion,
+                contentHash,
+                seed,
+                turn,
+                nextIdSeq,
+                map,
+                countries,
+                provinces,
+                people,
+                religions,
+                generationRolls,
+                new TreeSet<>(),
+                new TreeMap<>(),
+                new TreeMap<>(),
+                List.of(),
+                new TreeMap<>(),
+                new TreeMap<>(),
+                OptionalInt.empty(),
+                OptionalInt.empty());
+    }
+
+    public WorldState(
+            int schemaVersion,
+            String contentHash,
+            long seed,
+            int turn,
+            long nextIdSeq,
+            GameMap map,
+            Map<CountryId, Country> countries,
+            Map<ProvinceId, Province> provinces,
+            Map<PersonId, Person> people,
+            Map<ReligionId, Religion> religions,
+            List<RollRecord> generationRolls,
+            SortedSet<String> tags,
+            Map<String, Integer> flags,
+            Map<String, Long> counters,
+            Collection<QueuedEvent> eventQueue,
+            Map<FiredEventKey, FiredEventRecord> firedEvents,
+            Map<EventInstanceId, PendingEventChoice> pendingChoices,
+            OptionalInt nextGlobalEventTurn,
+            OptionalInt lastExtraordinaryTurn) {
         this.schemaVersion = Checks.inRange("schema_version", schemaVersion, 1, Integer.MAX_VALUE);
         this.contentHash = Checks.notBlank("content_hash", contentHash);
         this.seed = seed;
@@ -67,6 +123,20 @@ public final class WorldState {
         this.people = new TreeMap<>(people);
         this.religions = new TreeMap<>(religions);
         this.generationRolls = List.copyOf(generationRolls);
+        this.tags = new TreeSet<>(tags);
+        this.flags = new TreeMap<>(flags);
+        this.counters = new TreeMap<>(counters);
+        this.eventQueue = new TreeSet<>(eventQueue);
+        this.firedEvents = new TreeMap<>(firedEvents);
+        this.pendingChoices = new TreeMap<>(pendingChoices);
+        this.nextGlobalEventTurn = Objects.requireNonNull(nextGlobalEventTurn, "nextGlobalEventTurn");
+        this.lastExtraordinaryTurn = Objects.requireNonNull(lastExtraordinaryTurn, "lastExtraordinaryTurn");
+        if (nextGlobalEventTurn.isPresent()) {
+            Checks.inRange("next_global_event_turn", nextGlobalEventTurn.getAsInt(), 0, Integer.MAX_VALUE);
+        }
+        if (lastExtraordinaryTurn.isPresent()) {
+            Checks.inRange("last_extraordinary_turn", lastExtraordinaryTurn.getAsInt(), 0, Integer.MAX_VALUE);
+        }
     }
 
     /** Глибока копія для чернетки ходу. Незмінні частини (карта, релігії, записи коліс) спільні з оригіналом. */
@@ -88,7 +158,15 @@ public final class WorldState {
                 provinceCopies,
                 personCopies,
                 religions,
-                generationRolls);
+                generationRolls,
+                tags,
+                flags,
+                counters,
+                eventQueue,
+                firedEvents,
+                pendingChoices,
+                nextGlobalEventTurn,
+                lastExtraordinaryTurn);
     }
 
     public int schemaVersion() {
@@ -156,6 +234,84 @@ public final class WorldState {
         return generationRolls;
     }
 
+    /** Мітки світу; змінний набір стану. */
+    public SortedSet<String> tags() {
+        return tags;
+    }
+
+    /** Прапорці світу (ключ → хід встановлення); змінна мапа стану. */
+    public SortedMap<String, Integer> flags() {
+        return flags;
+    }
+
+    /** Лічильники світу; змінна мапа стану. */
+    public SortedMap<String, Long> counters() {
+        return counters;
+    }
+
+    /** Черга відкладених подій у порядку (fireTurn, seq); змінний набір стану. */
+    public SortedSet<QueuedEvent> eventQueue() {
+        return eventQueue;
+    }
+
+    /** Історія спрацювань подій за (id події, область); змінна мапа стану. */
+    public SortedMap<FiredEventKey, FiredEventRecord> firedEvents() {
+        return firedEvents;
+    }
+
+    /** Позначає, що подія {@code eventId} настала для {@code target} на ході {@code firedTurn}. */
+    public void recordEventFired(EventId eventId, EventTarget target, int firedTurn) {
+        FiredEventKey key = new FiredEventKey(eventId, target);
+        FiredEventRecord prev = firedEvents.get(key);
+        firedEvents.put(key, prev == null ? new FiredEventRecord(1, firedTurn) : prev.firedAt(firedTurn));
+    }
+
+    /** Запис спрацювань події в конкретній області. */
+    public Optional<FiredEventRecord> firedRecord(EventId eventId, EventTarget target) {
+        return Optional.ofNullable(firedEvents.get(new FiredEventKey(eventId, target)));
+    }
+
+    /** Чи спрацьовувала подія бодай в одній області світу. */
+    public boolean hasEventFired(EventId eventId) {
+        return lastFiredTurn(eventId).isPresent();
+    }
+
+    /** Останній хід спрацювання події в будь-якій області світу. */
+    public OptionalInt lastFiredTurn(EventId eventId) {
+        int last = -1;
+        for (Map.Entry<FiredEventKey, FiredEventRecord> entry : firedEvents.entrySet()) {
+            if (entry.getKey().eventId().equals(eventId)) {
+                last = Math.max(last, entry.getValue().lastTurn());
+            }
+        }
+        return last < 0 ? OptionalInt.empty() : OptionalInt.of(last);
+    }
+
+    /** Події з вибором, що чекають на наказ наступного ходу; змінна мапа стану. */
+    public SortedMap<EventInstanceId, PendingEventChoice> pendingChoices() {
+        return pendingChoices;
+    }
+
+    /** Хід наступної глобальної події; порожньо, доки колесо інтервалу ще не крутилося. */
+    public OptionalInt nextGlobalEventTurn() {
+        return nextGlobalEventTurn;
+    }
+
+    public void setNextGlobalEventTurn(int turn) {
+        Checks.inRange("next_global_event_turn", turn, 0, Integer.MAX_VALUE);
+        this.nextGlobalEventTurn = OptionalInt.of(turn);
+    }
+
+    /** Хід останньої кореневої надзвичайної події у світі; порожньо, якщо ще не було. */
+    public OptionalInt lastExtraordinaryTurn() {
+        return lastExtraordinaryTurn;
+    }
+
+    public void setLastExtraordinaryTurn(int turn) {
+        Checks.inRange("last_extraordinary_turn", turn, 0, Integer.MAX_VALUE);
+        this.lastExtraordinaryTurn = OptionalInt.of(turn);
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof WorldState that
@@ -169,7 +325,15 @@ public final class WorldState {
                 && provinces.equals(that.provinces)
                 && people.equals(that.people)
                 && religions.equals(that.religions)
-                && generationRolls.equals(that.generationRolls);
+                && generationRolls.equals(that.generationRolls)
+                && tags.equals(that.tags)
+                && flags.equals(that.flags)
+                && counters.equals(that.counters)
+                && eventQueue.equals(that.eventQueue)
+                && firedEvents.equals(that.firedEvents)
+                && pendingChoices.equals(that.pendingChoices)
+                && nextGlobalEventTurn.equals(that.nextGlobalEventTurn)
+                && lastExtraordinaryTurn.equals(that.lastExtraordinaryTurn);
     }
 
     @Override

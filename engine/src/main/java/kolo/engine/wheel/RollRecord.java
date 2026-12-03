@@ -6,12 +6,14 @@ import kolo.engine.error.Checks;
 import kolo.engine.error.ErrorCode;
 import kolo.engine.error.ErrorDetails;
 import kolo.engine.error.ValidationException;
+import kolo.engine.state.RollId;
 import kolo.engine.state.Season;
 
 /**
  * Запис одного обертання колеса. Клієнт отримує його цілком: цього досить для анімації (колесо лише показує вже
  * відомий результат) і для підказки «чому такі шанси».
  *
+ * @param id унікальний id запису в межах ходу ({@code rol_N}); {@code null} під час генерації світу
  * @param kind тип колеса
  * @param sectors фінальні сектори в порядку контенту; сума ваг — 10 000
  * @param advantage застосована перевага
@@ -22,6 +24,7 @@ import kolo.engine.state.Season;
  * @param season сезонна фаза війни; {@code null}, якщо колесо крутилося поза війною
  */
 public record RollRecord(
+        RollId id,
         WheelKind kind,
         List<RolledSector> sectors,
         int advantage,
@@ -41,6 +44,25 @@ public record RollRecord(
             throw new ValidationException(
                     ErrorCode.UNKNOWN_REFERENCE, ErrorDetails.of("field", "result_sector_id", "value", resultSectorId));
         }
+    }
+
+    /** Запис без id — для коліс генерації світу до створення {@link kolo.engine.state.WorldState}. */
+    public RollRecord(
+            WheelKind kind,
+            List<RolledSector> sectors,
+            int advantage,
+            List<AppliedModifier> modifiers,
+            String resultSectorId,
+            int roll,
+            int turn,
+            Season season) {
+        this(null, kind, sectors, advantage, modifiers, resultSectorId, roll, turn, season);
+    }
+
+    /** Повертає копію запису з присвоєним id ходу. */
+    public RollRecord withId(RollId newId) {
+        Objects.requireNonNull(newId, "newId");
+        return new RollRecord(newId, kind, sectors, advantage, modifiers, resultSectorId, roll, turn, season);
     }
 
     /** Сектор, що випав. */

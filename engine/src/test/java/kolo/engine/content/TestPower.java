@@ -12,6 +12,15 @@ public final class TestPower {
     /** Таймери ходу тестових пакетів: живі 2 і 5 хв, асинхронні 12 і 24 год. */
     public static final TurnTimersDef TIMERS = new TurnTimersDef(List.of(120, 300), List.of(43_200, 86_400));
 
+    /** Баланс рушія подій тестових пакетів. */
+    public static final EventBalanceDef EVENTS = new EventBalanceDef(
+            List.of(new EventBalanceDef.GlobalIntervalDef(3, 5_000), new EventBalanceDef.GlobalIntervalDef(5, 5_000)),
+            new CountRange(1, 2),
+            new CountRange(1, 1),
+            3,
+            10,
+            25);
+
     private TestPower() {}
 
     /** Баланс тестового пакета з цим бюджетом: коридори гравців 50..200, NPC 25..400 % медіани. */
@@ -26,7 +35,8 @@ public final class TestPower {
                 balance.world(),
                 balance.resources(),
                 power,
-                balance.timers());
+                balance.timers(),
+                balance.events());
     }
 
     /** Усі складники з однаковою вагою, перевага 50 за 100 п. п., не більше 30. */
