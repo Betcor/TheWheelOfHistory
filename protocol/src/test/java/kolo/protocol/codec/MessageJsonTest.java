@@ -222,6 +222,19 @@ class MessageJsonTest {
                 .contains("\"kind\":\"sea\",\"terrain\":null");
     }
 
+    @Test
+    void mapStartCarriesCapitalsAndHolyCenters() {
+        MapView map = TestMessages.map(1, 3);
+        String json = json(MessageJson.write(MapChunks.split(map, 3).getFirst()));
+
+        assertThat(json)
+                .startsWith("{\"type\":\"map_start\",\"seed\":1,")
+                .contains("\"provinces\":1,\"capital\":0}")
+                .contains("\"provinces\":1,\"capital\":2}")
+                .contains("\"religions\":[{\"name\":")
+                .endsWith(",\"holy_center\":1}]}");
+    }
+
     // ---- Туди й назад ----
 
     @Test

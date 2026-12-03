@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Objects;
 import kolo.client.i18n.Texts;
 import kolo.engine.content.ContentPack;
-import kolo.engine.content.ResourceDef;
 import kolo.engine.content.StreakRewardDef;
 import kolo.engine.content.TraitDef;
 import kolo.engine.state.CountryOrigin;
@@ -111,10 +110,7 @@ public final class CountryCardSections {
         List<Line> resources = new ArrayList<>();
         for (CountryCard.Deposit deposit : card.deposits()) {
             resources.add(new Line(
-                    content.resource(deposit.resource())
-                            .map(ResourceDef::name)
-                            .orElse(deposit.resource().value()),
-                    texts.text("card.deposit.value", deposit.province())));
+                    labels.resource(deposit.resource()), texts.text("card.deposit.value", deposit.province())));
         }
         String nuclear = content.nuclearStatus(card.nuclear()).name();
         resources.add(line(

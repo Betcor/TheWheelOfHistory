@@ -63,7 +63,7 @@ class ServerMessageTest {
         assertThatThrownBy(() ->
                         new ServerMessage.MapCells(-1, TestMessages.map(1, 1).cells()))
                 .isInstanceOf(ValidationException.class);
-        assertThatThrownBy(() -> new ServerMessage.MapStart(1, 1, 1, 0, List.of()))
+        assertThatThrownBy(() -> new ServerMessage.MapStart(1, 1, 1, 0, List.of(), List.of()))
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> new ClientMessage.Hello(1, " ")).isInstanceOf(ValidationException.class);
     }

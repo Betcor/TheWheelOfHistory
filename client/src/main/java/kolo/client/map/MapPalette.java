@@ -17,6 +17,10 @@ public final class MapPalette {
     public static final int COUNTRY_BORDER = rgb(0x3A, 0x3A, 0x3A);
     public static final int HOVER = rgb(0xFF, 0xFF, 0xFF);
     public static final int SELECTION = rgb(0xF2, 0xB7, 0x05);
+    public static final int CAPITAL = rgb(0xC6, 0x28, 0x28);
+    public static final int HOLY_CENTER = rgb(0x6A, 0x3D, 0x9A);
+    public static final int DEPOSIT = rgb(0x26, 0x26, 0x26);
+    public static final int MARKER_OUTLINE = rgb(0xFF, 0xFF, 0xFF);
 
     /** Кут повороту відтінку між сусідніми номерами держав — «золотий кут»: сусідні номери помітно різні. */
     private static final double GOLDEN_ANGLE = 137.507_764;

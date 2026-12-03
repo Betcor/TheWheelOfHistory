@@ -15,6 +15,7 @@ import kolo.engine.state.TurnTimer;
 import kolo.engine.view.CellView;
 import kolo.engine.view.CountryCard;
 import kolo.engine.view.CountryView;
+import kolo.engine.view.ReligionView;
 
 /** Повідомлення сервера клієнтові. */
 public sealed interface ServerMessage
@@ -178,8 +179,10 @@ public sealed interface ServerMessage
      * @param height висота карти в одиницях сітки
      * @param cellCount скільки комірок прийде частинами
      * @param countries держави за номером
+     * @param religions релігії світу в порядку їх генерації
      */
-    record MapStart(long seed, int width, int height, int cellCount, List<CountryView> countries)
+    record MapStart(
+            long seed, int width, int height, int cellCount, List<CountryView> countries, List<ReligionView> religions)
             implements ServerMessage {
 
         public MapStart {
@@ -187,6 +190,7 @@ public sealed interface ServerMessage
             Checks.inRange("height", height, 1, Integer.MAX_VALUE);
             Checks.inRange("cell_count", cellCount, 1, Integer.MAX_VALUE);
             countries = List.copyOf(countries);
+            religions = List.copyOf(religions);
         }
     }
 
