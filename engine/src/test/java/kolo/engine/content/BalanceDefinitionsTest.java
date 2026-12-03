@@ -608,7 +608,8 @@ class BalanceDefinitionsTest {
                         TestMaps.BALANCE,
                         balance.resources(),
                         TestPower.BUDGET,
-                        TestPower.TIMERS))
+                        TestPower.TIMERS,
+                        TestPower.EVENTS))
                 .isInstanceOfSatisfying(ValidationException.class, e -> {
                     assertThat(e.code()).isEqualTo(ErrorCode.MISSING_DEFINITION);
                     assertThat(e.details())
@@ -627,7 +628,8 @@ class BalanceDefinitionsTest {
                         TestMaps.BALANCE,
                         balance.resources(),
                         TestPower.BUDGET,
-                        TestPower.TIMERS),
+                        TestPower.TIMERS,
+                        TestPower.EVENTS),
                 ErrorCode.DUPLICATE_ID);
     }
 
@@ -647,7 +649,8 @@ class BalanceDefinitionsTest {
                         balance.world(),
                         balance.resources(),
                         TestPower.BUDGET,
-                        TestPower.TIMERS),
+                        TestPower.TIMERS,
+                        TestPower.EVENTS),
                 ErrorCode.UNKNOWN_REFERENCE);
     }
 

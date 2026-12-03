@@ -33,6 +33,9 @@ import kolo.engine.content.StreakKind;
 import kolo.engine.content.StreakRewardId;
 import kolo.engine.content.SubIdeologyId;
 import kolo.engine.content.TraitId;
+import kolo.engine.content.event.EventId;
+import kolo.engine.content.event.EventScope;
+import kolo.engine.content.event.VarType;
 import kolo.engine.error.ErrorCode;
 import kolo.engine.error.ErrorDetails;
 import kolo.engine.error.SaveFileException;
@@ -47,6 +50,11 @@ import kolo.engine.state.ControlType;
 import kolo.engine.state.Country;
 import kolo.engine.state.CountryId;
 import kolo.engine.state.CountryOrigin;
+import kolo.engine.state.EventInstanceId;
+import kolo.engine.state.EventTarget;
+import kolo.engine.state.EventVar;
+import kolo.engine.state.FiredEventKey;
+import kolo.engine.state.FiredEventRecord;
 import kolo.engine.state.GameMap;
 import kolo.engine.state.GrammaticalGender;
 import kolo.engine.state.GridPoint;
@@ -54,15 +62,18 @@ import kolo.engine.state.LocalizedName;
 import kolo.engine.state.MapTile;
 import kolo.engine.state.NounPhrase;
 import kolo.engine.state.NuclearStatus;
+import kolo.engine.state.PendingEventChoice;
 import kolo.engine.state.Person;
 import kolo.engine.state.PersonId;
 import kolo.engine.state.PersonKind;
 import kolo.engine.state.PowerCorridor;
 import kolo.engine.state.Province;
 import kolo.engine.state.ProvinceId;
+import kolo.engine.state.QueuedEvent;
 import kolo.engine.state.Relief;
 import kolo.engine.state.Religion;
 import kolo.engine.state.ReligionId;
+import kolo.engine.state.RollId;
 import kolo.engine.state.SeaZoneId;
 import kolo.engine.state.SeaZoneState;
 import kolo.engine.state.Season;
@@ -125,8 +136,7 @@ final class SnapshotReader {
             throw new SaveVersionException(
                     ErrorDetails.of("version", schemaVersion, "supported", WorldState.SCHEMA_VERSION));
         }
-        // Міграцій ще немає: версія 1 — перша.
-        if (schemaVersion != WorldState.SCHEMA_VERSION) {
+        if (schemaVersion < 1) {
             throw version.malformed("unsupported_schema_version");
         }
         return root;
@@ -196,22 +206,57 @@ final class SnapshotReader {
 
     // ---- Стан ----
 
-    /** Стан на цій карті; хеш карти вже звірено. */
-    static WorldState state(SnapshotNode root, GameMap map) {
-        int schemaVersion = root.field("schema_version").intValue();
+    /** Стан на цій карті; хеш карти вже звірено. Старі версії схеми мігруються до {@link WorldState#SCHEMA_VERSION}. */
+    static WorldState state(SnapshotNode root, GameMap map, int schemaVersion) {
         String contentHash = root.field("content_hash").text();
         root.field("map_hash");
         long seed = root.field("seed").longValue();
         int turn = root.field("turn").intValue();
         long nextIdSeq = root.field("next_id_seq").longValue();
-        TreeMap<CountryId, Country> countries = byId(root.field("countries"), SnapshotReader::country, Country::id);
-        TreeMap<ProvinceId, Province> provinces = byId(root.field("provinces"), SnapshotReader::province, Province::id);
+        boolean v2 = schemaVersion >= 2;
+        TreeMap<CountryId, Country> countries = byId(root.field("countries"), node -> country(node, v2), Country::id);
+        TreeMap<ProvinceId, Province> provinces =
+                byId(root.field("provinces"), node -> province(node, v2), Province::id);
         TreeMap<PersonId, Person> people = byId(root.field("people"), SnapshotReader::person, Person::id);
-        TreeMap<ReligionId, Religion> religions = byId(root.field("religions"), SnapshotReader::religion, Religion::id);
-        List<RollRecord> rolls = root.field("generation_rolls").list(SnapshotReader::roll);
+        TreeMap<ReligionId, Religion> religions =
+                byId(root.field("religions"), node -> religion(node, v2), Religion::id);
+        List<RollRecord> rolls = root.field("generation_rolls").list(node -> roll(node, v2));
+        TreeSet<String> tags = new TreeSet<>();
+        TreeMap<String, Integer> flags = new TreeMap<>();
+        TreeMap<String, Long> counters = new TreeMap<>();
+        List<QueuedEvent> queue = List.of();
+        TreeMap<FiredEventKey, FiredEventRecord> firedEvents = new TreeMap<>();
+        TreeMap<EventInstanceId, PendingEventChoice> pendingChoices = new TreeMap<>();
+        OptionalInt nextGlobalEventTurn = OptionalInt.empty();
+        OptionalInt lastExtraordinaryTurn = OptionalInt.empty();
+        if (v2) {
+            tags.addAll(root.field("tags").texts());
+            flags.putAll(intMap(root.field("flags")));
+            counters.putAll(longMap(root.field("counters")));
+            queue = root.field("event_queue").list(SnapshotReader::queuedEvent);
+            for (SnapshotNode entry : root.field("fired_events").elements()) {
+                EventId eventId = entry.field("event_id").text(EventId::new);
+                EventTarget target = eventTarget(entry.field("target"));
+                int count = entry.field("count").intValue();
+                int lastTurn = entry.field("last_turn").intValue();
+                entry.end();
+                FiredEventKey key = entry.build(() -> new FiredEventKey(eventId, target));
+                FiredEventRecord record = entry.build(() -> new FiredEventRecord(count, lastTurn));
+                if (firedEvents.put(key, record) != null) {
+                    throw entry.malformed("duplicate_id");
+                }
+            }
+            pendingChoices = byId(root.field("pending_choices"), SnapshotReader::pendingChoice, PendingEventChoice::id);
+            nextGlobalEventTurn = optionalInt(root, "next_global_event_turn");
+            lastExtraordinaryTurn = optionalInt(root, "last_extraordinary_turn");
+        }
         root.end();
+        List<QueuedEvent> finalQueue = queue;
+        TreeMap<EventInstanceId, PendingEventChoice> finalPending = pendingChoices;
+        OptionalInt finalNextGlobal = nextGlobalEventTurn;
+        OptionalInt finalLastExtraordinary = lastExtraordinaryTurn;
         return root.build(() -> new WorldState(
-                schemaVersion,
+                WorldState.SCHEMA_VERSION,
                 contentHash,
                 seed,
                 turn,
@@ -221,10 +266,18 @@ final class SnapshotReader {
                 provinces,
                 people,
                 religions,
-                rolls));
+                rolls,
+                tags,
+                flags,
+                counters,
+                finalQueue,
+                firedEvents,
+                finalPending,
+                finalNextGlobal,
+                finalLastExtraordinary));
     }
 
-    private static Country country(SnapshotNode node) {
+    private static Country country(SnapshotNode node, boolean v2) {
         CountryId id = node.field("id").text(CountryId::new);
         ControlType control = node.field("control").enumValue(ControlType.class);
         LocalizedName name = name(node.field("name"));
@@ -249,9 +302,11 @@ final class SnapshotReader {
         int fateTokens = node.field("fate_tokens").intValue();
         List<Modifier> modifiers = node.field("modifiers").list(SnapshotReader::modifier);
         List<String> tags = node.field("tags").texts();
+        TreeMap<String, Integer> flags = v2 ? intMap(node.field("flags")) : new TreeMap<>();
+        TreeMap<String, Long> counters = v2 ? longMap(node.field("counters")) : new TreeMap<>();
         List<PersonId> people = node.field("people").list(n -> n.text(PersonId::new));
         CountryOrigin origin = origin(node.field("origin"));
-        List<RollRecord> rolls = node.field("generation_rolls").list(SnapshotReader::roll);
+        List<RollRecord> rolls = node.field("generation_rolls").list(n -> roll(n, v2));
         node.end();
         return node.build(() -> new Country(
                 id,
@@ -272,6 +327,8 @@ final class SnapshotReader {
                 fateTokens,
                 modifiers,
                 new TreeSet<>(tags),
+                flags,
+                counters,
                 people,
                 origin,
                 rolls));
@@ -344,7 +401,7 @@ final class SnapshotReader {
         throw node.malformed("unknown_value");
     }
 
-    private static Province province(SnapshotNode node) {
+    private static Province province(SnapshotNode node, boolean v2) {
         ProvinceId id = node.field("id").text(ProvinceId::new);
         CountryId owner =
                 node.optional("owner").map(n -> n.text(CountryId::new)).orElse(null);
@@ -353,9 +410,11 @@ final class SnapshotReader {
         int populationK = node.field("population_k").intValue();
         List<ResourceId> deposits = node.field("deposits").list(n -> n.text(ResourceId::new));
         List<String> tags = node.field("tags").texts();
+        TreeMap<String, Integer> flags = v2 ? intMap(node.field("flags")) : new TreeMap<>();
+        TreeMap<String, Long> counters = v2 ? longMap(node.field("counters")) : new TreeMap<>();
         node.end();
-        return node.build(
-                () -> new Province(id, owner, controller, populationK, new TreeSet<>(deposits), new TreeSet<>(tags)));
+        return node.build(() -> new Province(
+                id, owner, controller, populationK, new TreeSet<>(deposits), new TreeSet<>(tags), flags, counters));
     }
 
     private static Person person(SnapshotNode node) {
@@ -371,7 +430,7 @@ final class SnapshotReader {
         return node.build(() -> new Person(id, country, name, kind, sex, traits, bornTurn, alive));
     }
 
-    private static Religion religion(SnapshotNode node) {
+    private static Religion religion(SnapshotNode node, boolean v2) {
         ReligionId id = node.field("id").text(ReligionId::new);
         ArchetypeId archetype = node.field("archetype").text(ArchetypeId::new);
         List<AspectId> aspects = node.field("aspects").list(n -> n.text(AspectId::new));
@@ -383,6 +442,8 @@ final class SnapshotReader {
         NounPhrase name = noun(node.field("name"));
         List<String> tags = node.field("tags").texts();
         ProvinceId holyCenter = node.field("holy_center").text(ProvinceId::new);
+        TreeMap<String, Integer> flags = v2 ? intMap(node.field("flags")) : new TreeMap<>();
+        TreeMap<String, Long> counters = v2 ? longMap(node.field("counters")) : new TreeMap<>();
         node.end();
         return node.build(() -> new Religion(
                 id,
@@ -395,18 +456,21 @@ final class SnapshotReader {
                 figure,
                 name,
                 new TreeSet<>(tags),
-                holyCenter));
+                holyCenter,
+                flags,
+                counters));
     }
 
-    private static RollRecord roll(SnapshotNode node) {
+    private static RollRecord roll(SnapshotNode node, boolean v2) {
+        RollId id = v2 ? node.optional("id").map(n -> n.text(RollId::new)).orElse(null) : null;
         WheelKind kind = node.field("kind").text(WheelKind::new);
         List<RolledSector> sectors = node.field("sectors").list(sector -> {
-            String id = sector.field("id").text();
+            String sectorId = sector.field("id").text();
             int weightBp = sector.field("weight_bp").intValue();
             OutcomeTier tier = sector.field("tier").enumValue(OutcomeTier.class);
             int quality = sector.field("quality").intValue();
             sector.end();
-            return new RolledSector(id, weightBp, tier, quality);
+            return new RolledSector(sectorId, weightBp, tier, quality);
         });
         int advantage = node.field("advantage").intValue();
         List<AppliedModifier> modifiers = node.field("modifiers").list(modifier -> {
@@ -422,7 +486,84 @@ final class SnapshotReader {
         Season season =
                 node.optional("season").map(n -> n.enumValue(Season.class)).orElse(null);
         node.end();
-        return node.build(() -> new RollRecord(kind, sectors, advantage, modifiers, result, roll, turn, season));
+        return node.build(() -> new RollRecord(id, kind, sectors, advantage, modifiers, result, roll, turn, season));
+    }
+
+    private static QueuedEvent queuedEvent(SnapshotNode node) {
+        int fireTurn = node.field("fire_turn").intValue();
+        long seq = node.field("seq").longValue();
+        EventId eventId = node.field("event_id").text(EventId::new);
+        EventTarget target = eventTarget(node.field("target"));
+        TreeMap<String, EventVar> vars = eventVars(node.field("vars"));
+        node.end();
+        return node.build(() -> new QueuedEvent(fireTurn, seq, eventId, target, vars));
+    }
+
+    private static PendingEventChoice pendingChoice(SnapshotNode node) {
+        EventInstanceId id = node.field("id").text(EventInstanceId::new);
+        EventId eventId = node.field("event_id").text(EventId::new);
+        EventTarget target = eventTarget(node.field("target"));
+        Optional<CountryId> chooser = node.optional("chooser").map(n -> n.text(CountryId::new));
+        int createdTurn = node.field("created_turn").intValue();
+        TreeMap<String, EventVar> vars = eventVars(node.field("vars"));
+        node.end();
+        return node.build(() -> new PendingEventChoice(id, eventId, target, chooser, createdTurn, vars));
+    }
+
+    private static EventTarget eventTarget(SnapshotNode node) {
+        EventScope scope = node.field("scope").enumValue(EventScope.class);
+        Optional<SnapshotNode> idNode = node.optional("id");
+        node.end();
+        return switch (scope) {
+            case WORLD -> {
+                if (idNode.isPresent()) {
+                    throw idNode.get().malformed("expected_null");
+                }
+                yield EventTarget.WORLD;
+            }
+            case COUNTRY -> EventTarget.of(requireTargetId(node, idNode).text(CountryId::new));
+            case PROVINCE -> EventTarget.of(requireTargetId(node, idNode).text(ProvinceId::new));
+            case RELIGION -> EventTarget.of(requireTargetId(node, idNode).text(ReligionId::new));
+        };
+    }
+
+    private static SnapshotNode requireTargetId(SnapshotNode parent, Optional<SnapshotNode> idNode) {
+        return idNode.orElseThrow(() -> parent.malformed("missing_id"));
+    }
+
+    private static TreeMap<String, EventVar> eventVars(SnapshotNode node) {
+        TreeMap<String, EventVar> vars = new TreeMap<>();
+        for (String name : node.fieldNames()) {
+            SnapshotNode entry = node.field(name);
+            VarType type = entry.field("type").enumValue(VarType.class);
+            SnapshotNode valNode = entry.field("value");
+            entry.end();
+            EventVar value = switch (type) {
+                case COUNTRY -> EventVar.of(valNode.text(CountryId::new));
+                case PROVINCE -> EventVar.of(valNode.text(ProvinceId::new));
+                case RELIGION -> EventVar.of(valNode.text(ReligionId::new));
+                case PERSON -> EventVar.of(valNode.text(PersonId::new));
+                case TEXT -> valNode.build(() -> EventVar.of(valNode.text()));
+            };
+            vars.put(name, value);
+        }
+        return vars;
+    }
+
+    private static TreeMap<String, Integer> intMap(SnapshotNode node) {
+        TreeMap<String, Integer> map = new TreeMap<>();
+        for (String name : node.fieldNames()) {
+            map.put(name, node.field(name).intValue());
+        }
+        return map;
+    }
+
+    private static TreeMap<String, Long> longMap(SnapshotNode node) {
+        TreeMap<String, Long> map = new TreeMap<>();
+        for (String name : node.fieldNames()) {
+            map.put(name, node.field(name).longValue());
+        }
+        return map;
     }
 
     private static LocalizedName name(SnapshotNode node) {

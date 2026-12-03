@@ -493,7 +493,8 @@ final class TestBackstory {
                         TestMaps.BALANCE,
                         TestResources.BALANCE,
                         TestPower.BUDGET,
-                        TestPower.TIMERS));
+                        TestPower.TIMERS,
+                        TestPower.EVENTS));
     }
 
     /** По рівню вишколу на кожен рівень 1..5 з рівними вагами, від провалу до успіху. */

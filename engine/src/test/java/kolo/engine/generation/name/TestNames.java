@@ -332,7 +332,8 @@ public final class TestNames {
                 world,
                 resourceBalance,
                 TestPower.BUDGET,
-                TestPower.TIMERS);
+                TestPower.TIMERS,
+                TestPower.EVENTS);
     }
 
     private static BackstoryContent backstory() {

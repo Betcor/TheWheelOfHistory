@@ -2,8 +2,11 @@ package kolo.engine.state;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import kolo.engine.content.ArchetypeId;
 import kolo.engine.content.AspectId;
@@ -34,7 +37,9 @@ public record Religion(
         NounPhrase figure,
         NounPhrase name,
         SortedSet<String> tags,
-        ProvinceId holyCenter) {
+        ProvinceId holyCenter,
+        SortedMap<String, Integer> flags,
+        SortedMap<String, Long> counters) {
 
     public Religion {
         Objects.requireNonNull(id, "id");
@@ -48,5 +53,86 @@ public record Religion(
         Objects.requireNonNull(name, "name");
         tags = Collections.unmodifiableSortedSet(new TreeSet<>(tags));
         Objects.requireNonNull(holyCenter, "holyCenter");
+        flags = Collections.unmodifiableSortedMap(new TreeMap<>(flags));
+        counters = Collections.unmodifiableSortedMap(new TreeMap<>(counters));
+    }
+
+    public Religion(
+            ReligionId id,
+            ArchetypeId archetype,
+            List<AspectId> aspects,
+            List<DogmaId> dogmas,
+            ReligionPolityId polity,
+            FaithFormId faithForm,
+            Sex figureSex,
+            NounPhrase figure,
+            NounPhrase name,
+            SortedSet<String> tags,
+            ProvinceId holyCenter) {
+        this(
+                id,
+                archetype,
+                aspects,
+                dogmas,
+                polity,
+                faithForm,
+                figureSex,
+                figure,
+                name,
+                tags,
+                holyCenter,
+                Collections.emptySortedMap(),
+                Collections.emptySortedMap());
+    }
+
+    public Religion withTags(SortedSet<String> newTags) {
+        return new Religion(
+                id,
+                archetype,
+                aspects,
+                dogmas,
+                polity,
+                faithForm,
+                figureSex,
+                figure,
+                name,
+                newTags,
+                holyCenter,
+                flags,
+                counters);
+    }
+
+    public Religion withFlags(Map<String, Integer> newFlags) {
+        return new Religion(
+                id,
+                archetype,
+                aspects,
+                dogmas,
+                polity,
+                faithForm,
+                figureSex,
+                figure,
+                name,
+                tags,
+                holyCenter,
+                new TreeMap<>(newFlags),
+                counters);
+    }
+
+    public Religion withCounters(Map<String, Long> newCounters) {
+        return new Religion(
+                id,
+                archetype,
+                aspects,
+                dogmas,
+                polity,
+                faithForm,
+                figureSex,
+                figure,
+                name,
+                tags,
+                holyCenter,
+                flags,
+                new TreeMap<>(newCounters));
     }
 }

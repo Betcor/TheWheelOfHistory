@@ -548,7 +548,8 @@ final class ContentYaml {
             World world,
             Resources resources,
             @JsonProperty("power_budget") PowerBudget powerBudget,
-            @JsonProperty("turn_timers") TurnTimers turnTimers) {
+            @JsonProperty("turn_timers") TurnTimers turnTimers,
+            EventsBalance events) {
         BalanceFile {
             powerCorridors = orEmpty(powerCorridors);
         }
@@ -650,6 +651,24 @@ final class ContentYaml {
             asyncHours = orEmpty(asyncHours);
         }
     }
+
+    record EventsBalance(
+            @JsonProperty("global_interval") List<GlobalInterval> globalInterval,
+            @JsonProperty("internal_per_year") Count internalPerYear,
+            @JsonProperty("religion_per_year") Count religionPerYear,
+            @JsonProperty("max_chain_depth") Integer maxChainDepth,
+            ExtraordinaryBalance extraordinary) {
+        EventsBalance {
+            globalInterval = orEmpty(globalInterval);
+        }
+    }
+
+    record GlobalInterval(
+            Integer years, @JsonProperty("weight_bp") Integer weightBp) {}
+
+    record ExtraordinaryBalance(
+            @JsonProperty("min_turn") Integer minTurn,
+            @JsonProperty("cooldown_years") Integer cooldownYears) {}
 
     /** @param npcExtra ключ частки NPC ({@code few}, {@code normal}, {@code many}) → діапазон колеса */
     record World(

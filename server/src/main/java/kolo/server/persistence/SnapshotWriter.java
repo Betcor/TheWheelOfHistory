@@ -16,14 +16,21 @@ import kolo.engine.modifier.Modifier;
 import kolo.engine.modifier.ModifierTarget;
 import kolo.engine.state.Country;
 import kolo.engine.state.CountryOrigin;
+import kolo.engine.state.EventTarget;
+import kolo.engine.state.EventVar;
+import kolo.engine.state.FiredEventKey;
+import kolo.engine.state.FiredEventRecord;
 import kolo.engine.state.GameMap;
 import kolo.engine.state.GridPoint;
 import kolo.engine.state.LocalizedName;
 import kolo.engine.state.MapTile;
 import kolo.engine.state.NounPhrase;
+import kolo.engine.state.PendingEventChoice;
 import kolo.engine.state.Person;
 import kolo.engine.state.Province;
+import kolo.engine.state.QueuedEvent;
 import kolo.engine.state.Religion;
+import kolo.engine.state.RollId;
 import kolo.engine.state.SeaZoneState;
 import kolo.engine.state.TechBranch;
 import kolo.engine.state.WorldState;
@@ -48,9 +55,13 @@ final class SnapshotWriter {
     private SnapshotWriter() {}
 
     static byte[] map(GameMap map) {
+        return map(map, WorldState.SCHEMA_VERSION);
+    }
+
+    static byte[] map(GameMap map, int schemaVersion) {
         return write(json -> {
             json.writeStartObject();
-            json.writeNumberField("schema_version", WorldState.SCHEMA_VERSION);
+            json.writeNumberField("schema_version", schemaVersion);
             json.writeNumberField("width", map.width());
             json.writeNumberField("height", map.height());
             json.writeArrayFieldStart("tiles");
@@ -104,6 +115,27 @@ final class SnapshotWriter {
             }
             json.writeEndArray();
             rolls(json, "generation_rolls", state.generationRolls());
+            strings(json, "tags", state.tags());
+            intMap(json, "flags", state.flags());
+            longMap(json, "counters", state.counters());
+            json.writeArrayFieldStart("event_queue");
+            for (QueuedEvent queued : state.eventQueue()) {
+                queuedEvent(json, queued);
+            }
+            json.writeEndArray();
+            json.writeArrayFieldStart("fired_events");
+            for (Map.Entry<FiredEventKey, FiredEventRecord> entry :
+                    state.firedEvents().entrySet()) {
+                firedEvent(json, entry.getKey(), entry.getValue());
+            }
+            json.writeEndArray();
+            json.writeArrayFieldStart("pending_choices");
+            for (PendingEventChoice choice : state.pendingChoices().values()) {
+                pendingChoice(json, choice);
+            }
+            json.writeEndArray();
+            optionalInt(json, "next_global_event_turn", state.nextGlobalEventTurn());
+            optionalInt(json, "last_extraordinary_turn", state.lastExtraordinaryTurn());
             json.writeEndObject();
         });
     }
@@ -179,6 +211,8 @@ final class SnapshotWriter {
         }
         json.writeEndArray();
         strings(json, "tags", country.tags());
+        intMap(json, "flags", country.flags());
+        longMap(json, "counters", country.counters());
         strings(json, "people", country.people().stream().map(id -> id.value()).toList());
         json.writeFieldName("origin");
         origin(json, country.origin());
@@ -252,6 +286,8 @@ final class SnapshotWriter {
                 "deposits",
                 province.deposits().stream().map(id -> id.value()).toList());
         strings(json, "tags", province.tags());
+        intMap(json, "flags", province.flags());
+        longMap(json, "counters", province.counters());
         json.writeEndObject();
     }
 
@@ -287,6 +323,8 @@ final class SnapshotWriter {
         noun(json, religion.name());
         strings(json, "tags", religion.tags());
         json.writeStringField("holy_center", religion.holyCenter().value());
+        intMap(json, "flags", religion.flags());
+        longMap(json, "counters", religion.counters());
         json.writeEndObject();
     }
 
@@ -294,6 +332,7 @@ final class SnapshotWriter {
         json.writeArrayFieldStart(field);
         for (RollRecord roll : rolls) {
             json.writeStartObject();
+            optionalString(json, "id", Optional.ofNullable(roll.id()).map(RollId::value));
             json.writeStringField("kind", roll.kind().id());
             json.writeArrayFieldStart("sectors");
             for (RolledSector sector : roll.sectors()) {
@@ -337,6 +376,90 @@ final class SnapshotWriter {
         json.writeStartObject();
         json.writeStringField("gender", key(noun.gender()));
         strings(json, "forms", noun.forms());
+        json.writeEndObject();
+    }
+
+    private static void queuedEvent(JsonGenerator json, QueuedEvent queued) throws IOException {
+        json.writeStartObject();
+        json.writeNumberField("fire_turn", queued.fireTurn());
+        json.writeNumberField("seq", queued.seq());
+        json.writeStringField("event_id", queued.eventId().value());
+        json.writeFieldName("target");
+        eventTarget(json, queued.target());
+        eventVars(json, "vars", queued.vars());
+        json.writeEndObject();
+    }
+
+    private static void firedEvent(JsonGenerator json, FiredEventKey key, FiredEventRecord record) throws IOException {
+        json.writeStartObject();
+        json.writeStringField("event_id", key.eventId().value());
+        json.writeFieldName("target");
+        eventTarget(json, key.target());
+        json.writeNumberField("count", record.count());
+        json.writeNumberField("last_turn", record.lastTurn());
+        json.writeEndObject();
+    }
+
+    private static void pendingChoice(JsonGenerator json, PendingEventChoice choice) throws IOException {
+        json.writeStartObject();
+        json.writeStringField("id", choice.id().value());
+        json.writeStringField("event_id", choice.eventId().value());
+        json.writeFieldName("target");
+        eventTarget(json, choice.target());
+        optionalString(json, "chooser", choice.chooser().map(id -> id.value()));
+        json.writeNumberField("created_turn", choice.createdTurn());
+        eventVars(json, "vars", choice.vars());
+        json.writeEndObject();
+    }
+
+    private static void eventTarget(JsonGenerator json, EventTarget target) throws IOException {
+        json.writeStartObject();
+        json.writeStringField("scope", target.scope().key());
+        optionalString(
+                json,
+                "id",
+                switch (target) {
+                    case EventTarget.World ignored -> Optional.empty();
+                    case EventTarget.Country(var id) -> Optional.of(id.value());
+                    case EventTarget.Province(var id) -> Optional.of(id.value());
+                    case EventTarget.Religion(var id) -> Optional.of(id.value());
+                });
+        json.writeEndObject();
+    }
+
+    private static void eventVars(JsonGenerator json, String field, Map<String, EventVar> vars) throws IOException {
+        json.writeObjectFieldStart(field);
+        for (Map.Entry<String, EventVar> entry : vars.entrySet()) {
+            json.writeObjectFieldStart(entry.getKey());
+            EventVar value = entry.getValue();
+            json.writeStringField("type", key(value.type()));
+            json.writeStringField(
+                    "value",
+                    switch (value) {
+                        case EventVar.Country(var id) -> id.value();
+                        case EventVar.Province(var id) -> id.value();
+                        case EventVar.Religion(var id) -> id.value();
+                        case EventVar.Person(var id) -> id.value();
+                        case EventVar.Text(String text) -> text;
+                    });
+            json.writeEndObject();
+        }
+        json.writeEndObject();
+    }
+
+    private static void intMap(JsonGenerator json, String field, Map<String, Integer> values) throws IOException {
+        json.writeObjectFieldStart(field);
+        for (Map.Entry<String, Integer> entry : values.entrySet()) {
+            json.writeNumberField(entry.getKey(), entry.getValue());
+        }
+        json.writeEndObject();
+    }
+
+    private static void longMap(JsonGenerator json, String field, Map<String, Long> values) throws IOException {
+        json.writeObjectFieldStart(field);
+        for (Map.Entry<String, Long> entry : values.entrySet()) {
+            json.writeNumberField(entry.getKey(), entry.getValue());
+        }
         json.writeEndObject();
     }
 

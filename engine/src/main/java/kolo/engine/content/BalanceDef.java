@@ -28,7 +28,8 @@ public record BalanceDef(
         WorldBalanceDef world,
         ResourceBalanceDef resources,
         PowerBudgetDef power,
-        TurnTimersDef timers) {
+        TurnTimersDef timers,
+        EventBalanceDef events) {
 
     public BalanceDef {
         Objects.requireNonNull(wheel, "wheel");
@@ -39,6 +40,7 @@ public record BalanceDef(
         Objects.requireNonNull(resources, "resources");
         Objects.requireNonNull(power, "power");
         Objects.requireNonNull(timers, "timers");
+        Objects.requireNonNull(events, "events");
         TreeMap<PowerCorridor, PowerCorridorDef> copy = new TreeMap<>();
         corridors.forEach((key, def) -> {
             if (key != Objects.requireNonNull(def, "power_corridor").corridor()) {
@@ -65,7 +67,8 @@ public record BalanceDef(
             WorldBalanceDef world,
             ResourceBalanceDef resources,
             PowerBudgetDef power,
-            TurnTimersDef timers) {
+            TurnTimersDef timers,
+            EventBalanceDef events) {
         TreeMap<PowerCorridor, PowerCorridorDef> map = new TreeMap<>();
         for (PowerCorridorDef def : corridors) {
             Objects.requireNonNull(def, "power_corridor");
@@ -79,7 +82,7 @@ public record BalanceDef(
                                 def.corridor().key()));
             }
         }
-        return new BalanceDef(wheel, streaks, map, generation, religion, world, resources, power, timers);
+        return new BalanceDef(wheel, streaks, map, generation, religion, world, resources, power, timers, events);
     }
 
     public PowerCorridorDef corridor(PowerCorridor corridor) {

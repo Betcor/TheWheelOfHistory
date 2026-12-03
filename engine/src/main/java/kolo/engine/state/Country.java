@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import kolo.engine.content.IdeologyId;
 import kolo.engine.content.NameStyleId;
@@ -42,6 +44,8 @@ public final class Country {
     private int fateTokens;
     private final List<Modifier> modifiers;
     private final TreeSet<String> tags;
+    private final TreeMap<String, Integer> flags;
+    private final TreeMap<String, Long> counters;
     private final List<PersonId> people;
     private final CountryOrigin origin;
     private final List<RollRecord> generationRolls;
@@ -82,6 +86,56 @@ public final class Country {
             List<PersonId> people,
             CountryOrigin origin,
             List<RollRecord> generationRolls) {
+        this(
+                id,
+                control,
+                name,
+                nameStyle,
+                capital,
+                ideology,
+                subIdeology,
+                religion,
+                startDevelopment,
+                gdpPerCapita,
+                hdi,
+                armyShareBp,
+                training,
+                nuclear,
+                warheads,
+                fateTokens,
+                modifiers,
+                tags,
+                new TreeMap<>(),
+                new TreeMap<>(),
+                people,
+                origin,
+                generationRolls);
+    }
+
+    public Country(
+            CountryId id,
+            ControlType control,
+            LocalizedName name,
+            NameStyleId nameStyle,
+            ProvinceId capital,
+            IdeologyId ideology,
+            SubIdeologyId subIdeology,
+            ReligionId religion,
+            Map<TechBranch, Integer> startDevelopment,
+            int gdpPerCapita,
+            int hdi,
+            int armyShareBp,
+            int training,
+            NuclearStatus nuclear,
+            int warheads,
+            int fateTokens,
+            List<Modifier> modifiers,
+            SortedSet<String> tags,
+            Map<String, Integer> flags,
+            Map<String, Long> counters,
+            List<PersonId> people,
+            CountryOrigin origin,
+            List<RollRecord> generationRolls) {
         this.id = Objects.requireNonNull(id, "id");
         this.control = Objects.requireNonNull(control, "control");
         this.name = Objects.requireNonNull(name, "name");
@@ -101,6 +155,8 @@ public final class Country {
         this.fateTokens = fateTokens;
         this.modifiers = new ArrayList<>(modifiers);
         this.tags = new TreeSet<>(tags);
+        this.flags = new TreeMap<>(flags);
+        this.counters = new TreeMap<>(counters);
         this.people = new ArrayList<>(people);
         this.origin = Objects.requireNonNull(origin, "origin");
         this.generationRolls = List.copyOf(generationRolls);
@@ -127,6 +183,8 @@ public final class Country {
                 fateTokens,
                 modifiers,
                 tags,
+                flags,
+                counters,
                 people,
                 origin,
                 generationRolls);
@@ -261,6 +319,16 @@ public final class Country {
         return tags;
     }
 
+    /** Прапорці держави (ключ → хід встановлення); змінна мапа стану. */
+    public SortedMap<String, Integer> flags() {
+        return flags;
+    }
+
+    /** Лічильники держави; змінна мапа стану. */
+    public SortedMap<String, Long> counters() {
+        return counters;
+    }
+
     /** Відомі люди в порядку появи; змінний список стану. */
     public List<PersonId> people() {
         return people;
@@ -296,6 +364,8 @@ public final class Country {
                 && fateTokens == that.fateTokens
                 && modifiers.equals(that.modifiers)
                 && tags.equals(that.tags)
+                && flags.equals(that.flags)
+                && counters.equals(that.counters)
                 && people.equals(that.people)
                 && origin.equals(that.origin)
                 && generationRolls.equals(that.generationRolls);
