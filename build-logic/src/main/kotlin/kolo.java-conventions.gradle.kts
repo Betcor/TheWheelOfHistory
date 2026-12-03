@@ -75,16 +75,23 @@ val budgetTest = tasks.register<Test>("budgetTest") {
     usesService(budgetTestLock)
 }
 
+tasks.register("fastCheck") {
+    description = "Швидка перевірка без тестів бюджетів продуктивності (Spotless і всі інші тести)."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    dependsOn(tasks.named("test"), tasks.named("spotlessCheck"))
+}
+
 tasks.named("check") {
     dependsOn(budgetTest)
 }
 
 spotless {
     java {
+        target("src/**/*.java")
         palantirJavaFormat(libs.findVersion("palantir-java-format").get().requiredVersion)
         removeUnusedImports()
         trimTrailingWhitespace()
         endWithNewline()
-        targetExclude("**/build/**", "**/vendor/**")
+        targetExclude("**/vendor/**")
     }
 }
