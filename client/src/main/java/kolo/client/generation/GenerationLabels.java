@@ -160,6 +160,11 @@ public final class GenerationLabels {
         };
     }
 
+    /** Назва ресурсу з контенту; id, якщо такого ресурсу клієнт не знає. */
+    public String resource(ResourceId id) {
+        return content.resource(id).map(ResourceDef::name).orElse(id.value());
+    }
+
     /** Рівень розвиненості зі знаком і назвою, напр. «+2 · Лідер». */
     public String developmentText(int level) {
         DevelopmentLevelDef def = content.developmentLevels().get(level);

@@ -64,7 +64,8 @@ public final class MapAssembler {
             throw ProtocolErrors.malformed(LOCATION, "map_incomplete");
         }
         try {
-            return new MapView(start.seed(), start.width(), start.height(), cells, start.countries());
+            return new MapView(
+                    start.seed(), start.width(), start.height(), cells, start.countries(), start.religions());
         } catch (ValidationException e) {
             throw ProtocolErrors.because(LOCATION, e);
         }

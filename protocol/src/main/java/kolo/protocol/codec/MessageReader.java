@@ -28,6 +28,7 @@ import kolo.engine.state.TurnTimer;
 import kolo.engine.view.CellView;
 import kolo.engine.view.CountryCard;
 import kolo.engine.view.CountryView;
+import kolo.engine.view.ReligionView;
 import kolo.protocol.ProtocolErrors;
 import kolo.protocol.message.ClientMessage;
 import kolo.protocol.message.LobbyInfo;
@@ -150,7 +151,9 @@ final class MessageReader {
                 int height = root.field("height").intValue();
                 int cellCount = root.field("cell_count").intValue();
                 List<CountryView> countries = root.field("countries").list(MessageReader::country);
-                yield root.build(() -> new ServerMessage.MapStart(seed, width, height, cellCount, countries));
+                List<ReligionView> religions = root.field("religions").list(MessageReader::religion);
+                yield root.build(
+                        () -> new ServerMessage.MapStart(seed, width, height, cellCount, countries, religions));
             }
             case MessageTypes.MAP_CELLS -> {
                 int first = root.field("first").intValue();
@@ -285,8 +288,16 @@ final class MessageReader {
         LocalizedName name = name(node.field("name"));
         boolean player = node.field("player").booleanValue();
         int provinces = node.field("provinces").intValue();
+        int capital = node.field("capital").intValue();
         node.end();
-        return node.build(() -> new CountryView(number, name, player, provinces));
+        return node.build(() -> new CountryView(number, name, player, provinces, capital));
+    }
+
+    private static ReligionView religion(MessageNode node) {
+        NounPhrase name = noun(node.field("name"));
+        int holyCenter = node.field("holy_center").intValue();
+        node.end();
+        return node.build(() -> new ReligionView(name, holyCenter));
     }
 
     private static CellView cell(MessageNode node) {

@@ -17,8 +17,9 @@ import kolo.engine.state.ProvinceId;
 import kolo.engine.state.WorldState;
 
 /**
- * Карта для гравця зі стану світу. Уся місцевість і кордони відкриті всім (GD §16.1 ховає армії, технології й
- * економіку, а не географію), тож фільтра за гравцем тут немає.
+ * Карта для гравця зі стану світу. Уся місцевість, кордони, столиці й святі центри відкриті всім (GD §16.1 ховає
+ * армії, технології, економіку й чужі родовища, а не географію), тож фільтра за гравцем тут немає: свої родовища
+ * клієнт бере з картки держави.
  */
 public final class MapViews {
 
@@ -41,11 +42,18 @@ public final class MapViews {
                     Math.toIntExact(country.id().number()),
                     country.name(),
                     country.control() != ControlType.NPC,
-                    provinces.getOrDefault(country.id(), 0)));
+                    provinces.getOrDefault(country.id(), 0),
+                    Math.toIntExact(country.capital().number())));
         }
         // Номер держави — порядок генерації: так клієнт фарбує й підписує держави, як і раніше.
         countries.sort(Comparator.comparingInt(CountryView::number));
-        return new MapView(state.seed(), map.width(), map.height(), cells, countries);
+        // Порядок генерації релігій — за номером id, а не за рядком id ("rel_10" < "rel_2"), як у картці держави.
+        List<ReligionView> religions = state.religions().values().stream()
+                .sorted(Comparator.comparingLong(religion -> religion.id().number()))
+                .map(religion -> new ReligionView(
+                        religion.name(), Math.toIntExact(religion.holyCenter().number())))
+                .toList();
+        return new MapView(state.seed(), map.width(), map.height(), cells, countries, religions);
     }
 
     private static CellView cell(WorldState state, int n) {

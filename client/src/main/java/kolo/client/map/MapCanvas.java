@@ -31,7 +31,7 @@ import kolo.engine.view.CountryView;
  * <p>Заливка режиму растеризується у фоновому потоці один раз на режим ({@link MapLayers#paint}) і лежить у
  * зображеннях-плитках кількох рівнів деталізації; кадр лише масштабує потрібні плитки — це дешево навіть на
  * інтегрованій графіці. На великому зумі, де растр довелося б розтягувати, видимі провінції малюються векторно.
- * Виділення й підписи — поверх, щокадру. Кадр перемальовується лише після змін (камера, режим, наведення).
+ * Виділення, позначки й підписи — поверх, щокадру. Кадр перемальовується лише після змін (камера, режим, наведення).
  */
 public final class MapCanvas extends Region {
 
@@ -45,6 +45,11 @@ public final class MapCanvas extends Region {
     private static final double LABEL_FONT_FACTOR = 0.16;
     private static final double MIN_LABEL_FONT = 11;
     private static final double MAX_LABEL_FONT = 30;
+    private static final double MARKER_SIZE = 12;
+    private static final double MARKER_GAP = 3;
+
+    /** Позначки родовищ — лише коли провінція на екрані більша за стільки пікселів: на дрібній карті вони — шум. */
+    private static final double DEPOSIT_MARKER_CELL_PIXELS = 24;
 
     private final Canvas canvas = new Canvas();
     private final MapLayers layers;
@@ -55,6 +60,7 @@ public final class MapCanvas extends Region {
     private MapMode mode = MapMode.POLITICAL;
     private Color[] fills = new Color[0];
     private List<List<Tile>> tiles = List.of();
+    private List<MapMarkers.Marker> markers = List.of();
     private int paintRequest;
     private OptionalInt hovered = OptionalInt.empty();
     private OptionalInt selected = OptionalInt.empty();
@@ -126,6 +132,12 @@ public final class MapCanvas extends Region {
         return mode;
     }
 
+    /** Позначки поверх заливки в усіх режимах ({@link MapMarkers}). */
+    public void setMarkers(List<MapMarkers.Marker> newMarkers) {
+        markers = List.copyOf(newMarkers);
+        redraw();
+    }
+
     /** Що робити, коли курсор переходить на іншу комірку (порожньо — поза картою). */
     public void setOnHover(Consumer<OptionalInt> action) {
         onHover = Objects.requireNonNull(action, "action");
@@ -189,9 +201,61 @@ public final class MapCanvas extends Region {
         }
         hovered.ifPresent(cell -> outline(gc, cell, color(MapPalette.HOVER), 2));
         selected.ifPresent(cell -> outline(gc, cell, color(MapPalette.SELECTION), 3));
+        drawMarkers(gc);
         if (mode == MapMode.POLITICAL) {
             drawLabels(gc);
         }
+    }
+
+    private void drawMarkers(GraphicsContext gc) {
+        boolean deposits = camera.scale() * layers.view().cellSide() >= DEPOSIT_MARKER_CELL_PIXELS;
+        double step = MARKER_SIZE + MARKER_GAP;
+        double half = MARKER_SIZE / 2;
+        gc.setStroke(color(MapPalette.MARKER_OUTLINE));
+        gc.setLineWidth(1.5);
+        for (MapMarkers.Marker marker : markers) {
+            if ((marker.kind() == MapMarkers.Kind.DEPOSIT && !deposits)
+                    || !visible(marker.x(), marker.y(), marker.x(), marker.y())) {
+                continue;
+            }
+            double x = camera.toScreenX(marker.x()) + (marker.slot() - (marker.slots() - 1) / 2.0) * step;
+            double y = camera.toScreenY(marker.y());
+            switch (marker.kind()) {
+                case CAPITAL -> {
+                    double[][] star = star(x, y, half + 1, (half + 1) * 0.45);
+                    gc.setFill(color(MapPalette.CAPITAL));
+                    gc.fillPolygon(star[0], star[1], star[0].length);
+                    gc.strokePolygon(star[0], star[1], star[0].length);
+                }
+                case HOLY_CENTER -> {
+                    gc.setFill(color(MapPalette.HOLY_CENTER));
+                    gc.fillOval(x - half, y - half, MARKER_SIZE, MARKER_SIZE);
+                    gc.strokeOval(x - half, y - half, MARKER_SIZE, MARKER_SIZE);
+                    gc.setFill(color(MapPalette.MARKER_OUTLINE));
+                    gc.fillOval(x - half / 3, y - half / 3, half / 1.5, half / 1.5);
+                }
+                case DEPOSIT -> {
+                    double[] xs = {x, x + half, x, x - half};
+                    double[] ys = {y - half, y, y + half, y};
+                    gc.setFill(color(MapPalette.DEPOSIT));
+                    gc.fillPolygon(xs, ys, 4);
+                    gc.strokePolygon(xs, ys, 4);
+                }
+            }
+        }
+    }
+
+    /** П'ятикутна зірка з центром {@code (x, y)}: вершини екрана, вістрям угору. */
+    private static double[][] star(double x, double y, double outer, double inner) {
+        double[] xs = new double[10];
+        double[] ys = new double[10];
+        for (int i = 0; i < 10; i++) {
+            double radius = i % 2 == 0 ? outer : inner;
+            double angle = -Math.PI / 2 + i * Math.PI / 5;
+            xs[i] = x + radius * Math.cos(angle);
+            ys[i] = y + radius * Math.sin(angle);
+        }
+        return new double[][] {xs, ys};
     }
 
     private void drawRaster(GraphicsContext gc) {

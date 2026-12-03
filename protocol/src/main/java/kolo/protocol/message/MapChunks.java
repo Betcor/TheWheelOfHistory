@@ -24,7 +24,8 @@ public final class MapChunks {
         Checks.inRange("chunk_cells", chunkCells, 1, Integer.MAX_VALUE);
         int cells = map.cells().size();
         List<ServerMessage> messages = new ArrayList<>(1 + (cells + chunkCells - 1) / chunkCells);
-        messages.add(new ServerMessage.MapStart(map.seed(), map.width(), map.height(), cells, map.countries()));
+        messages.add(new ServerMessage.MapStart(
+                map.seed(), map.width(), map.height(), cells, map.countries(), map.religions()));
         for (int first = 0; first < cells; first += chunkCells) {
             int end = Math.min(cells, first + chunkCells);
             messages.add(new ServerMessage.MapCells(first, map.cells().subList(first, end)));

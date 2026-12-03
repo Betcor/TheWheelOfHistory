@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import kolo.client.i18n.Texts;
 import kolo.engine.state.CellKind;
+import kolo.engine.state.GrammaticalCase;
 import kolo.engine.view.CellView;
 import kolo.engine.view.CountryView;
 import kolo.engine.view.MapView;
+import kolo.engine.view.ReligionView;
 
 /** Текст про комірку карти для панелі провінції й рядка стану. Без JavaFX — тестується без дисплея. */
 public final class ProvinceDescription {
@@ -44,8 +46,13 @@ public final class ProvinceDescription {
         return owner.isEmpty() ? title : texts.text("map.info.summary", title, owner);
     }
 
-    /** Рядки панелі провінції: власник і все, що показують режими карти. Для води — лише вид водойми. */
-    public static List<String> lines(MapView view, int cell, Texts texts) {
+    /**
+     * Рядки панелі провінції: власник, позначки (столиця, святий центр, свої родовища) і все, що показують режими
+     * карти. Для води — лише вид водойми.
+     *
+     * @param deposits назви ресурсів своїх родовищ у провінції; порожньо — родовищ немає або вони чужі
+     */
+    public static List<String> lines(MapView view, int cell, Texts texts, List<String> deposits) {
         CellView data = view.cells().get(cell);
         List<String> lines = new ArrayList<>();
         if (!data.isLand()) {
@@ -53,6 +60,20 @@ public final class ProvinceDescription {
             return List.copyOf(lines);
         }
         lines.add(texts.text("map.info.owner", owner(view, cell, texts)));
+        for (CountryView country : view.countries()) {
+            if (country.capital() == cell) {
+                lines.add(
+                        texts.text("map.info.capital", country.name().fullName().form(GrammaticalCase.GENITIVE)));
+            }
+        }
+        for (ReligionView religion : view.religions()) {
+            if (religion.holyCenter() == cell) {
+                lines.add(texts.text("map.info.holy_center", religion.name().nominative()));
+            }
+        }
+        if (!deposits.isEmpty()) {
+            lines.add(texts.text("map.info.deposits", String.join(", ", deposits)));
+        }
         lines.add(texts.text(
                 "map.info.terrain",
                 texts.text("terrain." + data.terrain().orElseThrow().key())));

@@ -15,14 +15,22 @@ import kolo.engine.error.ValidationException;
  * @param height висота карти в одиницях сітки
  * @param cells комірки; номер у списку — номер комірки сітки
  * @param countries держави за номером
+ * @param religions релігії світу в порядку їх генерації
  */
-public record MapView(long seed, int width, int height, List<CellView> cells, List<CountryView> countries) {
+public record MapView(
+        long seed,
+        int width,
+        int height,
+        List<CellView> cells,
+        List<CountryView> countries,
+        List<ReligionView> religions) {
 
     public MapView {
         Checks.inRange("width", width, 1, Integer.MAX_VALUE);
         Checks.inRange("height", height, 1, Integer.MAX_VALUE);
         cells = List.copyOf(cells);
         countries = List.copyOf(countries);
+        religions = List.copyOf(religions);
         Checks.inRange("cells", cells.size(), 1, Integer.MAX_VALUE);
         for (int n = 0; n < countries.size(); n++) {
             if (countries.get(n).number() != n) {
@@ -38,6 +46,12 @@ public record MapView(long seed, int width, int height, List<CellView> cells, Li
             }
             cell.downstream().ifPresent(next -> Checks.inRange("downstream", next, 0, cellCount - 1));
             cell.country().ifPresent(owner -> Checks.inRange("country", owner, 0, countryCount - 1));
+        }
+        for (CountryView country : countries) {
+            Checks.inRange("capital", country.capital(), 0, cellCount - 1);
+        }
+        for (ReligionView religion : religions) {
+            Checks.inRange("holy_center", religion.holyCenter(), 0, cellCount - 1);
         }
     }
 
