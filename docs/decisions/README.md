@@ -57,4 +57,4 @@
 | [0051](0051-hot-seat.md) | Hot-seat: кілька гравців за одним комп'ютером | `GameClient.addLocalPlayer/showPlayer`, `TokenStore`, `HandoffScreen` |
 | [0052](0052-okremyi-server-u-docker.md) | Окремий сервер у Docker | `docker/`, `DedicatedServerMain`, `DockerfileTest` |
 | [0053](0053-faza-heneratsii-i-kartka-derzhavy.md) | Фаза генерації, екран генерації й картка держави (протокол v7) | `CountryCard`, `ServerMessage.OwnCountry`, `YearPhase.GENERATION`, `GenerationScreen`, `client/generation` |
-| [0054](0054-poznachky-na-karti.md) | Позначки на карті: столиці, святі центри, свої родовища (протокол v8) | `CountryView.capital`, `ReligionView`, `MapMarkers`, `MapCanvas.setMarkers` |
+| [0055](0055-model-i-zavantazhuvach-podii.md) | Модель подій і завантажувач `events/**` і `templates/countries/**` | `engine/content/event`, `EventLoader`, `CountryTemplateLoader`, `ContentSource.list` |
