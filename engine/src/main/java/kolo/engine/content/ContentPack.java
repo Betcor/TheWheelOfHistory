@@ -51,6 +51,7 @@ public final class ContentPack {
     private final ReligionContent religions;
     private final MapContent map;
     private final BalanceDef balance;
+    private final EconomyDef economy;
     private final EventContent events;
 
     /** Конструктор без подій ({@link EventContent#EMPTY}) — зручно для фікстур генерації. */
@@ -73,7 +74,8 @@ public final class ContentPack {
             StreakContent streaks,
             ReligionContent religions,
             MapContent map,
-            BalanceDef balance) {
+            BalanceDef balance,
+            EconomyDef economy) {
         this(
                 hash,
                 ideologies,
@@ -94,6 +96,7 @@ public final class ContentPack {
                 religions,
                 map,
                 balance,
+                economy,
                 EventContent.EMPTY);
     }
 
@@ -151,6 +154,7 @@ public final class ContentPack {
             ReligionContent religions,
             MapContent map,
             BalanceDef balance,
+            EconomyDef economy,
             EventContent events) {
         this.hash = Checks.notBlank("content.hash", hash);
 
@@ -342,6 +346,7 @@ public final class ContentPack {
         this.balance = Objects.requireNonNull(balance, "balance");
         checkMapFitsWorld(map, balance.world());
         checkPlacementFitsWorld(map, balance.world());
+        this.economy = Objects.requireNonNull(economy, "economy");
 
         this.events = Objects.requireNonNull(events, "events");
         validateEvents(this.events, ideologyMap, owners, religions, names, known);
@@ -649,6 +654,11 @@ public final class ContentPack {
     /** Числа балансу: колеса, стріки, коридор сили, кількості генерації, розмір світу. */
     public BalanceDef balance() {
         return balance;
+    }
+
+    /** Економіка: бюджет, податки, динаміка ВВП/стабільності/ІЛР/науки й колесо економічного циклу. */
+    public EconomyDef economy() {
+        return economy;
     }
 
     /** Події, колеса наслідків і шаблони держав ({@code events/**}, {@code templates/countries/**}). */

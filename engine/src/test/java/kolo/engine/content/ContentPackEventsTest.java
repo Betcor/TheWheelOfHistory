@@ -144,6 +144,7 @@ class ContentPackEventsTest {
                 TestReligions.content(),
                 TestMaps.CONTENT,
                 TestContent.balance(),
+                TestPower.ECONOMY,
                 events);
     }
 }

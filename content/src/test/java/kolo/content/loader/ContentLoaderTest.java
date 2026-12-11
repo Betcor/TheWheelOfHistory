@@ -2622,6 +2622,51 @@ class ContentLoaderTest {
                 withFile(ContentLoader.RELIGIONS, expected));
     }
 
+    @Test
+    void loadsEconomyAndRejectsInvalidEconomyYaml() {
+        ContentPack pack = ContentLoader.load(Files.valid().source());
+        assertThat(pack.economy().cycle().intervalYears()).isEqualTo(5);
+        assertThat(pack.economy().cycle().sectors()).hasSize(6);
+        assertThat(pack.economy().defaultBudget().reserveBp()).isEqualTo(1500);
+
+        assertContentError(
+                Files.valid().without(ContentLoader.ECONOMY).source(),
+                ErrorCode.CONTENT_FILE_MISSING,
+                Map.of("file", ContentLoader.ECONOMY));
+
+        assertContentError(
+                Files.valid()
+                        .with(ContentLoader.ECONOMY, Files.ECONOMY.replace("reserve: 1500", "reserve: 1400"))
+                        .source(),
+                ErrorCode.INVALID_CONTENT,
+                Map.of(
+                        "file",
+                        ContentLoader.ECONOMY,
+                        "location",
+                        "default_budget",
+                        "cause",
+                        "value_out_of_range",
+                        "field",
+                        "budget.sum"));
+
+        assertContentError(
+                Files.valid()
+                        .with(
+                                ContentLoader.ECONOMY,
+                                Files.ECONOMY.substring(0, Files.ECONOMY.indexOf("    - { trend: boom")))
+                        .source(),
+                ErrorCode.INVALID_CONTENT,
+                Map.of(
+                        "file",
+                        ContentLoader.ECONOMY,
+                        "location",
+                        "cycle.sectors",
+                        "cause",
+                        "missing_definition",
+                        "value",
+                        "boom"));
+    }
+
     private static void assertMapError(String map, Map<String, ?> expected) {
         assertThat(map).isNotEqualTo(Files.MAP);
         assertContentError(

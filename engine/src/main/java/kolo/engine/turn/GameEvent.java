@@ -47,6 +47,9 @@ public record GameEvent(
     public static final String TYPE_EVENT_CHOICE_RESOLVED = "EVENT_CHOICE_RESOLVED";
     public static final String TYPE_ORDER_FAILED = "ORDER_FAILED";
     public static final String TYPE_EFFECT_SKIPPED = "EFFECT_SKIPPED";
+    public static final String TYPE_ECONOMIC_CYCLE = "ECONOMIC_CYCLE";
+    public static final String TYPE_ECONOMIC_REFORM = "ECONOMIC_REFORM";
+    public static final String TYPE_ECONOMY_YEARLY = "ECONOMY_YEARLY";
 
     public GameEvent {
         Objects.requireNonNull(id, "id");

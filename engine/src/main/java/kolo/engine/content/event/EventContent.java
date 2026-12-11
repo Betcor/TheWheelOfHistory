@@ -517,6 +517,7 @@ public final class EventContent {
                 case EffectDef.ClearFlag ignored -> requireNonWorld(field + ".clear_flag", scope);
                 case EffectDef.ChangeCounter ignored -> requireNonWorld(field + ".change_counter", scope);
                 case EffectDef.AddModifier ignored -> requireCountry(field + ".add_modifier", scope);
+                case EffectDef.ChangeStat ignored -> requireCountry(field + ".change_stat", scope);
                 case EffectDef.ChangeFateTokens ignored -> requireCountry(field + ".fate_tokens", scope);
                 case EffectDef.QueueEvent(EventId target, var delay, Optional<VarRef> targetScopeRef) -> {
                     if (target.equals(ownerEvent) && delay.min() == 0) {

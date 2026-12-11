@@ -277,7 +277,20 @@ class StateSnapshotTest {
         MapSnapshot v1Map = MapSnapshot.read(v1MapBytes);
         assertThat(v1Map.hash()).isEqualTo(Sha256.hex(v1MapBytes));
 
-        // Будуємо справжній снапшот схеми 1: без полів рушія подій і без id у записах коліс.
+        // Будуємо справжній снапшот схеми 1: без полів рушія подій, без економіки й без id у записах коліс.
+        List<String> economyFields = List.of(
+                "gdp",
+                "stability",
+                "hdi_progress",
+                "influence",
+                "legitimacy",
+                "war_weariness",
+                "science",
+                "treasury",
+                "budget",
+                "tax_rate_bp",
+                "economic_trend",
+                "economic_trend_since_turn");
         byte[] v1StateBytes = SnapshotJson.edit(StateSnapshot.of(STATE, v1Map).json(), root -> {
             root.put("schema_version", 1);
             root.remove(List.of(
@@ -292,6 +305,7 @@ class StateSnapshotTest {
             root.get("countries").forEach(node -> {
                 ObjectNode obj = (ObjectNode) node;
                 obj.remove(List.of("flags", "counters"));
+                obj.remove(economyFields);
                 obj.get("generation_rolls").forEach(r -> ((ObjectNode) r).remove("id"));
             });
             root.get("provinces").forEach(node -> ((ObjectNode) node).remove(List.of("flags", "counters")));
@@ -302,12 +316,48 @@ class StateSnapshotTest {
         StateSnapshot migrated = StateSnapshot.read(v1StateBytes, v1Map);
 
         assertThat(migrated.state().schemaVersion()).isEqualTo(WorldState.SCHEMA_VERSION);
-        assertThat(migrated.state()).isEqualTo(STATE);
         assertThat(migrated.state().flags()).isEmpty();
         assertThat(migrated.state().eventQueue()).isEmpty();
         assertThat(migrated.state().nextGlobalEventTurn()).isEmpty();
-        // Повторне читання мігрованого v2 снапшота проходить сувору канонічну перевірку.
+        assertThat(migrated.state().countries().values()).allSatisfy(country -> {
+            assertThat(country.gdp()).isPositive();
+            assertThat(country.stability()).isEqualTo(50);
+            assertThat(country.taxRateBp()).isEqualTo(2000);
+        });
+        // Повторне читання мігрованого v3 снапшота проходить сувору канонічну перевірку.
         assertThat(StateSnapshot.read(migrated.json(), v1Map).hash()).isEqualTo(migrated.hash());
+    }
+
+    @Test
+    void migratesSchemaV2StateToCurrentVersion() {
+        byte[] v2MapBytes = SnapshotWriter.map(STATE.map(), 2);
+        MapSnapshot v2Map = MapSnapshot.read(v2MapBytes);
+        List<String> economyFields = List.of(
+                "gdp",
+                "stability",
+                "hdi_progress",
+                "influence",
+                "legitimacy",
+                "war_weariness",
+                "science",
+                "treasury",
+                "budget",
+                "tax_rate_bp",
+                "economic_trend",
+                "economic_trend_since_turn");
+        byte[] v2StateBytes = SnapshotJson.edit(StateSnapshot.of(STATE, v2Map).json(), root -> {
+            root.put("schema_version", 2);
+            root.get("countries").forEach(node -> ((ObjectNode) node).remove(economyFields));
+        });
+
+        StateSnapshot migrated = StateSnapshot.read(v2StateBytes, v2Map);
+
+        assertThat(migrated.state().schemaVersion()).isEqualTo(WorldState.SCHEMA_VERSION);
+        assertThat(migrated.state().countries().values()).allSatisfy(country -> {
+            assertThat(country.gdp()).isPositive();
+            assertThat(country.budget().reserveBp()).isEqualTo(1500);
+        });
+        assertThat(StateSnapshot.read(migrated.json(), v2Map).hash()).isEqualTo(migrated.hash());
     }
 
     private static RollRecord seasonRoll() {

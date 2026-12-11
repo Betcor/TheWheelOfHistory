@@ -291,7 +291,8 @@ final class TestChain {
                         TestResources.BALANCE,
                         TestPower.BUDGET,
                         TestPower.TIMERS,
-                        TestPower.EVENTS));
+                        TestPower.EVENTS),
+                TestPower.ECONOMY);
     }
 
     /** {@link TestMaps#CONTENT} з рівнями площі й населення якості {@code quality}. */

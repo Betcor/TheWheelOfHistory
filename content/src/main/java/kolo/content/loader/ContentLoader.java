@@ -50,6 +50,7 @@ import kolo.engine.content.DoctrineDef;
 import kolo.engine.content.DoctrineId;
 import kolo.engine.content.DogmaDef;
 import kolo.engine.content.DogmaId;
+import kolo.engine.content.EconomyDef;
 import kolo.engine.content.EventBalanceDef;
 import kolo.engine.content.FaithFormDef;
 import kolo.engine.content.FaithFormId;
@@ -135,9 +136,11 @@ import kolo.engine.error.ContentException;
 import kolo.engine.error.ErrorCode;
 import kolo.engine.error.ErrorDetails;
 import kolo.engine.error.ValidationException;
+import kolo.engine.state.BudgetAllocation;
 import kolo.engine.state.Climate;
 import kolo.engine.state.Cover;
 import kolo.engine.state.Development;
+import kolo.engine.state.EconomicTrend;
 import kolo.engine.state.GrammaticalCase;
 import kolo.engine.state.GrammaticalGender;
 import kolo.engine.state.NpcShare;
@@ -176,6 +179,7 @@ public final class ContentLoader {
     public static final String RELIGIONS = "religions.yaml";
     public static final String MAP = "map.yaml";
     public static final String BALANCE = "balance.yaml";
+    public static final String ECONOMY = "economy.yaml";
     public static final String EVENTS_DIR = "events";
     public static final String COUNTRY_TEMPLATES_DIR = "templates/countries";
 
@@ -195,7 +199,8 @@ public final class ContentLoader {
             STREAKS,
             RELIGIONS,
             MAP,
-            BALANCE);
+            BALANCE,
+            ECONOMY);
 
     static final YAMLMapper MAPPER = createMapper();
 
@@ -248,6 +253,7 @@ public final class ContentLoader {
                 kinds,
                 knownTags(backstory, map, streaks, religions, ideologies, levels, nuclear, gdp, hdi, army, training));
         BalanceDef balance = balance(parse(files, BALANCE, ContentYaml.BalanceFile.class));
+        EconomyDef economy = economy(parse(files, ECONOMY, ContentYaml.EconomyFile.class));
         EventContent events = loadEvents(source, files);
 
         // Повтори, пропуски й порожні колекції вже відловлено по файлах, з місцем помилки; тут — лише збирання.
@@ -275,6 +281,7 @@ public final class ContentLoader {
                         religions,
                         map,
                         balance,
+                        economy,
                         events));
     }
 
@@ -1925,6 +1932,149 @@ public final class ContentLoader {
             }
             return value;
         });
+    }
+
+    private static EconomyDef economy(ContentYaml.EconomyFile file) {
+        EconomyDef.Initial initial = at(ECONOMY, "initial", () -> {
+            if (file.initial() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "initial"));
+            }
+            ContentYaml.EconomyInitial y = file.initial();
+            return new EconomyDef.Initial(
+                    required("treasury_gdp_bp", y.treasuryGdpBp()),
+                    required("stability", y.stability()),
+                    required("legitimacy", y.legitimacy()),
+                    required("influence", y.influence()));
+        });
+        BudgetAllocation defaultBudget = at(ECONOMY, "default_budget", () -> {
+            if (file.defaultBudget() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "default_budget"));
+            }
+            ContentYaml.Budget y = file.defaultBudget();
+            return new BudgetAllocation(
+                    required("army", y.army()),
+                    required("defense", y.defense()),
+                    required("science", y.science()),
+                    required("social", y.social()),
+                    required("infrastructure", y.infrastructure()),
+                    required("intel", y.intel()),
+                    required("reserve", y.reserve()));
+        });
+        EconomyDef.Tax tax = at(ECONOMY, "tax", () -> {
+            if (file.tax() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "tax"));
+            }
+            ContentYaml.EconomyTax y = file.tax();
+            return new EconomyDef.Tax(
+                    required("default_bp", y.defaultBp()),
+                    required("min_bp", y.minBp()),
+                    required("max_bp", y.maxBp()),
+                    required("neutral_bp", y.neutralBp()),
+                    required("base_efficiency_bp", y.baseEfficiencyBp()),
+                    required("stability_efficiency_bp", y.stabilityEfficiencyBp()),
+                    required("min_efficiency_bp", y.minEfficiencyBp()),
+                    required("max_efficiency_bp", y.maxEfficiencyBp()),
+                    required("growth_per_1000bp", y.growthPer1000Bp()),
+                    required("stability_per_1000bp", y.stabilityPer1000Bp()));
+        });
+        EconomyDef.GdpGrowth gdpGrowth = at(ECONOMY, "gdp_growth", () -> {
+            if (file.gdpGrowth() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "gdp_growth"));
+            }
+            ContentYaml.EconomyGdpGrowth y = file.gdpGrowth();
+            return new EconomyDef.GdpGrowth(
+                    required("min_bp", y.minBp()),
+                    required("max_bp", y.maxBp()),
+                    required("infrastructure_baseline_bp", y.infrastructureBaselineBp()),
+                    required("infrastructure_per_1000bp", y.infrastructurePer1000Bp()),
+                    required("development_economy_bp", y.developmentEconomyBp()),
+                    required("hdi_neutral", y.hdiNeutral()),
+                    required("hdi_per_10bp", y.hdiPer10Bp()));
+        });
+        EconomyDef.Stability stability = at(ECONOMY, "stability", () -> {
+            if (file.stability() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "stability"));
+            }
+            ContentYaml.EconomyStability y = file.stability();
+            return new EconomyDef.Stability(
+                    required("base_target", y.baseTarget()),
+                    required("hdi_weight_bp", y.hdiWeightBp()),
+                    required("legitimacy_weight_bp", y.legitimacyWeightBp()),
+                    required("war_weariness_weight_bp", y.warWearinessWeightBp()),
+                    required("social_baseline_bp", y.socialBaselineBp()),
+                    required("social_target_per_1000bp", y.socialTargetPer1000Bp()),
+                    required("pull_step_bp", y.pullStepBp()),
+                    required("unrest_threshold", y.unrestThreshold()));
+        });
+        EconomyDef.Hdi hdi = at(ECONOMY, "hdi", () -> {
+            if (file.hdi() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "hdi"));
+            }
+            ContentYaml.EconomyHdi y = file.hdi();
+            return new EconomyDef.Hdi(
+                    required("social_baseline_bp", y.socialBaselineBp()),
+                    required("social_per_1000bp", y.socialPer1000Bp()),
+                    required("science_baseline_bp", y.scienceBaselineBp()),
+                    required("science_per_1000bp", y.sciencePer1000Bp()),
+                    required("peace_bonus", y.peaceBonus()),
+                    required("war_weariness_penalty_per_10", y.warWearinessPenaltyPer10()),
+                    required("low_stability_threshold", y.lowStabilityThreshold()),
+                    required("low_stability_penalty", y.lowStabilityPenalty()),
+                    required("min_delta", y.minDelta()),
+                    required("max_delta", y.maxDelta()));
+        });
+        EconomyDef.Science science = at(ECONOMY, "science", () -> {
+            if (file.science() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "science"));
+            }
+            ContentYaml.EconomyScience y = file.science();
+            return new EconomyDef.Science(
+                    required("base_points", y.basePoints()),
+                    required("per_10_hdi", y.per10Hdi()),
+                    required("per_1000_budget_bp", y.per1000BudgetBp()),
+                    required("per_development_level", y.perDevelopmentLevel()));
+        });
+        EconomyDef.Cycle cycle = at(ECONOMY, "cycle", () -> {
+            if (file.cycle() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "cycle"));
+            }
+            ContentYaml.EconomyCycle y = file.cycle();
+            TreeSet<EconomicTrend> seen = new TreeSet<>();
+            List<EconomyDef.TrendSector> sectors = list(
+                    ECONOMY,
+                    "cycle.sectors",
+                    nonEmpty(ECONOMY, "cycle.sectors", y.sectors()),
+                    (location, s) -> at(ECONOMY, location, () -> {
+                        EconomicTrend trend =
+                                ContentKeys.parse("trend", EconomicTrend.values(), EconomicTrend::key, s.trend());
+                        unique(seen, trend, EconomicTrend::key);
+                        OutcomeTier tier = ContentKeys.parse(
+                                "tier", OutcomeTier.values(), t -> t.name().toLowerCase(Locale.ROOT), s.tier());
+                        return new EconomyDef.TrendSector(
+                                trend,
+                                s.name(),
+                                s.description(),
+                                required("weight", s.weight()),
+                                tier,
+                                required("quality", s.quality()),
+                                required("gdp_growth_bp", s.gdpGrowthBp()));
+                    }));
+            complete(ECONOMY, "cycle.sectors", seen, List.of(EconomicTrend.values()), EconomicTrend::key);
+            return new EconomyDef.Cycle(
+                    required("interval_years", y.intervalYears()),
+                    required("stability_neutral", y.stabilityNeutral()),
+                    required("stability_advantage_per_10", y.stabilityAdvantagePer10()),
+                    required("hdi_neutral", y.hdiNeutral()),
+                    required("hdi_advantage_per_10", y.hdiAdvantagePer10()),
+                    required("reform_cost_gdp_bp", y.reformCostGdpBp()),
+                    required("reform_stability_penalty", y.reformStabilityPenalty()),
+                    required("reform_stability_duration", y.reformStabilityDuration()),
+                    sectors);
+        });
+        return at(
+                ECONOMY,
+                "",
+                () -> new EconomyDef(initial, defaultBudget, tax, gdpGrowth, stability, hdi, science, cycle));
     }
 
     private static MedianRange median(ContentYaml.MedianRange range) {

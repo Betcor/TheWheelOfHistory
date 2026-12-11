@@ -1,0 +1,135 @@
+# Економіка, бюджет, податки, динаміка показників і 5-річне колесо економічного циклу (GD §5.2, §7.1–7.2).
+# Усі числа нижче — початкові значення для балансу (запропоновано).
+
+# Стартові показники на 1970 рік.
+initial:
+  # Стартова скарбниця — частка стартового ВВП у bp (500 = 5% ВВП).
+  treasury_gdp_bp: 500
+  stability: 60
+  legitimacy: 60
+  influence: 20
+
+# Типовий розподіл бюджету в bp (сума = 10 000).
+default_budget:
+  army: 2000
+  defense: 1000
+  science: 1500
+  social: 2000
+  infrastructure: 1500
+  intel: 500
+  reserve: 1500
+
+# Податки й ефективність збору.
+tax:
+  default_bp: 2000
+  min_bp: 500
+  max_bp: 6000
+  # Ставка без бонусів і штрафів до росту ВВП і стабільності.
+  neutral_bp: 2000
+  # Базова ефективність збору за 0 стабільності й добавка за 100 стабільності (bp).
+  base_efficiency_bp: 7000
+  stability_efficiency_bp: 4000
+  min_efficiency_bp: 2500
+  max_efficiency_bp: 12500
+  # Вплив відхилення податків на +1000 bp (+10%) від neutral_bp.
+  growth_per_1000bp: -60
+  stability_per_1000bp: -8
+
+# Щорічний ріст ВВП у bp (100 bp = 1%/рік).
+gdp_growth:
+  min_bp: -1500
+  max_bp: 1500
+  infrastructure_baseline_bp: 1500
+  infrastructure_per_1000bp: 80
+  development_economy_bp: 30
+  hdi_neutral: 50
+  hdi_per_10bp: 20
+
+# Динаміка стабільності: база щороку тягнеться до цільового значення.
+stability:
+  base_target: 40
+  hdi_weight_bp: 3000
+  legitimacy_weight_bp: 3000
+  war_weariness_weight_bp: -5000
+  social_baseline_bp: 2000
+  social_target_per_1000bp: 5
+  # Частка розриву до цілі, яку база долає за рік (2500 = 25%, щонайменше ±1 за ненульового розриву).
+  pull_step_bp: 2500
+  unrest_threshold: 30
+
+# Повільна динаміка ІЛР у сотих частках одиниці на рік (100 = +1 ІЛР).
+hdi:
+  social_baseline_bp: 2000
+  social_per_1000bp: 50
+  science_baseline_bp: 1500
+  science_per_1000bp: 20
+  peace_bonus: 25
+  war_weariness_penalty_per_10: -15
+  low_stability_threshold: 30
+  low_stability_penalty: -30
+  min_delta: -200
+  max_delta: 200
+
+# Базовий науковий потенціал, очок/рік.
+science:
+  base_points: 5
+  per_10_hdi: 4
+  per_1000_budget_bp: 10
+  per_development_level: 5
+
+# Колесо економічного циклу (раз на 5 років: 1970, 1975, 1980, …) й економічна реформа.
+cycle:
+  interval_years: 5
+  stability_neutral: 50
+  stability_advantage_per_10: 4
+  hdi_neutral: 50
+  hdi_advantage_per_10: 2
+  # Вартість одного рівня вкладень у реформу — частка ВВП у bp (200 = 2% ВВП).
+  reform_cost_gdp_bp: 200
+  # Короткий спад стабільності за кожен рівень реформи й тривалість модифікатора, років.
+  reform_stability_penalty: -3
+  reform_stability_duration: 2
+  # Сектори від найгіршого до найкращого (gdp_growth_bp строго зростає, tier не спадає).
+  sectors:
+    - trend: crisis
+      name: Криза
+      description: Глибокий спад виробництва, банкрутства й масове безробіття.
+      weight: 600
+      tier: crit_fail
+      quality: 5
+      gdp_growth_bp: -500
+    - trend: recession
+      name: Рецесія
+      description: Скорочення ділової активності й падіння інвестицій.
+      weight: 1400
+      tier: fail
+      quality: 20
+      gdp_growth_bp: -200
+    - trend: stagnation
+      name: Стагнація
+      description: Економіка тупцює на місці без помітного розвитку.
+      weight: 2000
+      tier: fail
+      quality: 35
+      gdp_growth_bp: 0
+    - trend: stability
+      name: Стабільність
+      description: Спокійне й передбачуване зростання господарства.
+      weight: 2600
+      tier: partial
+      quality: 50
+      gdp_growth_bp: 150
+    - trend: growth
+      name: Ріст
+      description: Жваве розширення промисловості, торгівлі й зайнятості.
+      weight: 2400
+      tier: success
+      quality: 75
+      gdp_growth_bp: 350
+    - trend: boom
+      name: Бум
+      description: Стрімке економічне диво й приплив капіталу.
+      weight: 1000
+      tier: crit_success
+      quality: 95
+      gdp_growth_bp: 600

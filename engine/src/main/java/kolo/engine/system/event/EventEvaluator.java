@@ -25,7 +25,6 @@ import kolo.engine.modifier.Modifiers;
 import kolo.engine.state.ControlType;
 import kolo.engine.state.Country;
 import kolo.engine.state.CountryId;
-import kolo.engine.state.CountryStats;
 import kolo.engine.state.EventTarget;
 import kolo.engine.state.EventVar;
 import kolo.engine.state.FiredEventRecord;
@@ -242,10 +241,8 @@ public final class EventEvaluator {
 
     /** Ефективне значення показника держави на ході {@code turn} із урахуванням активних модифікаторів. */
     public long effectiveStat(Country country, Stat stat, int turn) {
-        // Базові показники економіки з'являться разом з економікою; поки базу мають ВВП на душу й ІЛР,
-        // решта починаються з 0 і приймають модифікатори подій.
-        CountryStats base = new CountryStats(country.gdpPerCapita(), 0, country.hdi(), 0, 0, 0, 0);
-        return Modifiers.breakdown(base, country.modifiers(), stat, turn).effective();
+        return Modifiers.breakdown(country.baseStats(), country.modifiers(), stat, turn)
+                .effective();
     }
 
     /** Чи існує сутність області в поточному стані світу. */

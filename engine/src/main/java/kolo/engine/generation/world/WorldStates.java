@@ -9,6 +9,7 @@ import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import kolo.engine.content.ContentPack;
+import kolo.engine.content.EconomyDef;
 import kolo.engine.content.ResourceId;
 import kolo.engine.generation.country.StartCountry;
 import kolo.engine.generation.country.StartDeposit;
@@ -21,8 +22,10 @@ import kolo.engine.generation.religion.StartReligion;
 import kolo.engine.state.CellKind;
 import kolo.engine.state.ControlType;
 import kolo.engine.state.Country;
+import kolo.engine.state.CountryEconomy;
 import kolo.engine.state.CountryId;
 import kolo.engine.state.CountryOrigin;
+import kolo.engine.state.EconomicTrend;
 import kolo.engine.state.GameMap;
 import kolo.engine.state.MapTile;
 import kolo.engine.state.Person;
@@ -33,8 +36,10 @@ import kolo.engine.state.Religion;
 import kolo.engine.state.ReligionId;
 import kolo.engine.state.SeaZoneId;
 import kolo.engine.state.SeaZoneState;
+import kolo.engine.state.TechBranch;
 import kolo.engine.state.WorldInvariants;
 import kolo.engine.state.WorldState;
+import kolo.engine.util.Fixed;
 import kolo.engine.wheel.RollRecord;
 
 /**
@@ -91,7 +96,17 @@ public final class WorldStates {
                                 true));
             }
             ControlType control = n < map.size().players() ? ControlType.PLAYER : ControlType.NPC;
-            countries.put(id, country(id, control, start, capital(start), religionIds, personIds));
+            long totalPopulationK = totalPopulationK(provinces, id);
+            countries.put(
+                    id,
+                    country(
+                            id,
+                            control,
+                            start,
+                            capital(start),
+                            religionIds,
+                            personIds,
+                            initialEconomy(content.economy(), start, totalPopulationK)));
         }
 
         TreeMap<ReligionId, Religion> religions = new TreeMap<>();
@@ -220,13 +235,53 @@ public final class WorldStates {
         return ProvinceId.of(best);
     }
 
+    private static long totalPopulationK(Map<ProvinceId, Province> provinces, CountryId owner) {
+        long sum = 0;
+        for (Province province : provinces.values()) {
+            if (province.owner().equals(Optional.of(owner))) {
+                sum = Math.addExact(sum, province.populationK());
+            }
+        }
+        return sum;
+    }
+
+    private static CountryEconomy initialEconomy(EconomyDef eco, StartCountry start, long totalPopulationK) {
+        long gdp = totalPopulationK > 0
+                ? Math.max(
+                        1L, Math.floorDiv(Math.multiplyExact((long) start.gdp().perCapita(), totalPopulationK), 1000L))
+                : 0L;
+        long treasury = Fixed.applyBp(gdp, eco.initial().treasuryGdpBp());
+        int devScience = start.development().levels().getOrDefault(TechBranch.ENERGY_SCIENCE, 0);
+        int science = Math.max(
+                1,
+                eco.science().basePoints()
+                        + Fixed.mulDiv(start.hdi().hdi(), eco.science().per10Hdi(), 10)
+                        + Fixed.mulDiv(
+                                eco.defaultBudget().scienceBp(), eco.science().per1000BudgetBp(), 1000)
+                        + devScience * eco.science().perDevelopmentLevel());
+        return new CountryEconomy(
+                gdp,
+                eco.initial().stability(),
+                0,
+                eco.initial().influence(),
+                eco.initial().legitimacy(),
+                0,
+                science,
+                treasury,
+                eco.defaultBudget(),
+                eco.tax().defaultBp(),
+                EconomicTrend.STABILITY,
+                0);
+    }
+
     private static Country country(
             CountryId id,
             ControlType control,
             StartCountry start,
             ProvinceId capital,
             List<ReligionId> religionIds,
-            List<PersonId> people) {
+            List<PersonId> people,
+            CountryEconomy economy) {
         OptionalInt religion = start.religion().religion();
         CountryOrigin origin = new CountryOrigin(
                 start.territory().area(),
@@ -264,8 +319,11 @@ public final class WorldStates {
                 start.fateTokens(),
                 start.modifiers(),
                 start.tags(),
+                new TreeMap<>(),
+                new TreeMap<>(),
                 people,
                 origin,
-                start.rolls());
+                start.rolls(),
+                economy);
     }
 }

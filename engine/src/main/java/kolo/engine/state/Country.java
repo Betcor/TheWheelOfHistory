@@ -16,11 +16,12 @@ import kolo.engine.content.NameStyleId;
 import kolo.engine.content.SubIdeologyId;
 import kolo.engine.error.Checks;
 import kolo.engine.modifier.Modifier;
+import kolo.engine.util.Fixed;
 import kolo.engine.wheel.RollRecord;
 
 /**
- * Держава. Поки лише те, що дає генерація (GD §4); показники економіки (стабільність, вплив, легітимність, казна,
- * бюджет) з'являться разом з економікою й новою версією схеми стану.
+ * Держава (GD §4, §5.1, §7): географічна столиця, лад, релігія, економіка, показники, модифікатори, мітки, прапорці й
+ * відомі люди.
  *
  * <p>Базові значення зберігаються без модифікаторів: ефективні рахує {@link kolo.engine.modifier.Modifiers}.
  */
@@ -36,7 +37,19 @@ public final class Country {
     private ReligionId religion;
     private final EnumMap<TechBranch, Integer> startDevelopment;
     private int gdpPerCapita;
+    private long gdp;
+    private int stability;
     private int hdi;
+    private int hdiProgress;
+    private int influence;
+    private int legitimacy;
+    private int warWeariness;
+    private int science;
+    private long treasury;
+    private BudgetAllocation budget;
+    private int taxRateBp;
+    private EconomicTrend economicTrend;
+    private int economicTrendSinceTurn;
     private int armyShareBp;
     private int training;
     private NuclearStatus nuclear;
@@ -136,6 +149,58 @@ public final class Country {
             List<PersonId> people,
             CountryOrigin origin,
             List<RollRecord> generationRolls) {
+        this(
+                id,
+                control,
+                name,
+                nameStyle,
+                capital,
+                ideology,
+                subIdeology,
+                religion,
+                startDevelopment,
+                gdpPerCapita,
+                hdi,
+                armyShareBp,
+                training,
+                nuclear,
+                warheads,
+                fateTokens,
+                modifiers,
+                tags,
+                flags,
+                counters,
+                people,
+                origin,
+                generationRolls,
+                CountryEconomy.EMPTY);
+    }
+
+    public Country(
+            CountryId id,
+            ControlType control,
+            LocalizedName name,
+            NameStyleId nameStyle,
+            ProvinceId capital,
+            IdeologyId ideology,
+            SubIdeologyId subIdeology,
+            ReligionId religion,
+            Map<TechBranch, Integer> startDevelopment,
+            int gdpPerCapita,
+            int hdi,
+            int armyShareBp,
+            int training,
+            NuclearStatus nuclear,
+            int warheads,
+            int fateTokens,
+            List<Modifier> modifiers,
+            SortedSet<String> tags,
+            Map<String, Integer> flags,
+            Map<String, Long> counters,
+            List<PersonId> people,
+            CountryOrigin origin,
+            List<RollRecord> generationRolls,
+            CountryEconomy economy) {
         this.id = Objects.requireNonNull(id, "id");
         this.control = Objects.requireNonNull(control, "control");
         this.name = Objects.requireNonNull(name, "name");
@@ -147,7 +212,20 @@ public final class Country {
         this.startDevelopment = new EnumMap<>(TechBranch.class);
         this.startDevelopment.putAll(startDevelopment);
         this.gdpPerCapita = Checks.inRange("gdp_per_capita", gdpPerCapita, 0, Integer.MAX_VALUE);
+        Objects.requireNonNull(economy, "economy");
+        this.gdp = economy.gdp();
+        this.stability = economy.stability();
         this.hdi = hdi;
+        this.hdiProgress = economy.hdiProgress();
+        this.influence = economy.influence();
+        this.legitimacy = economy.legitimacy();
+        this.warWeariness = economy.warWeariness();
+        this.science = economy.science();
+        this.treasury = economy.treasury();
+        this.budget = economy.budget();
+        this.taxRateBp = economy.taxRateBp();
+        this.economicTrend = economy.economicTrend();
+        this.economicTrendSinceTurn = economy.economicTrendSinceTurn();
         this.armyShareBp = armyShareBp;
         this.training = training;
         this.nuclear = Objects.requireNonNull(nuclear, "nuclear");
@@ -187,7 +265,8 @@ public final class Country {
                 counters,
                 people,
                 origin,
-                generationRolls);
+                generationRolls,
+                economy());
     }
 
     public CountryId id() {
@@ -267,6 +346,160 @@ public final class Country {
 
     public void setHdi(int hdi) {
         this.hdi = hdi;
+    }
+
+    /** Загальний ВВП, млн умовних доларів 1970 року. */
+    public long gdp() {
+        return gdp;
+    }
+
+    public void setGdp(long gdp) {
+        this.gdp = Checks.inRange("gdp", gdp, Stat.GDP.min(), Stat.GDP.max());
+    }
+
+    /** Базова стабільність ({@code 0..100}). */
+    public int stability() {
+        return stability;
+    }
+
+    public void setStability(int stability) {
+        this.stability = Checks.inRange("stability", stability, (int) Stat.STABILITY.min(), (int) Stat.STABILITY.max());
+    }
+
+    /** Накопичені соті частки ІЛР ({@code -99..99}). */
+    public int hdiProgress() {
+        return hdiProgress;
+    }
+
+    public void setHdiProgress(int hdiProgress) {
+        this.hdiProgress = Checks.inRange(
+                "hdi_progress", hdiProgress, -CountryEconomy.HDI_PROGRESS_MAX, CountryEconomy.HDI_PROGRESS_MAX);
+    }
+
+    /** Базовий вплив ({@code 0..100}). */
+    public int influence() {
+        return influence;
+    }
+
+    public void setInfluence(int influence) {
+        this.influence = Checks.inRange("influence", influence, (int) Stat.INFLUENCE.min(), (int) Stat.INFLUENCE.max());
+    }
+
+    /** Базова легітимність ({@code 0..100}). */
+    public int legitimacy() {
+        return legitimacy;
+    }
+
+    public void setLegitimacy(int legitimacy) {
+        this.legitimacy =
+                Checks.inRange("legitimacy", legitimacy, (int) Stat.LEGITIMACY.min(), (int) Stat.LEGITIMACY.max());
+    }
+
+    /** Базова втома від війни ({@code 0..100}). */
+    public int warWeariness() {
+        return warWeariness;
+    }
+
+    public void setWarWeariness(int warWeariness) {
+        this.warWeariness = Checks.inRange(
+                "war_weariness", warWeariness, (int) Stat.WAR_WEARINESS.min(), (int) Stat.WAR_WEARINESS.max());
+    }
+
+    /** Базовий науковий потенціал, очок/рік. */
+    public int science() {
+        return science;
+    }
+
+    public void setScience(int science) {
+        this.science = Checks.inRange("science", science, (int) Stat.SCIENCE.min(), (int) Stat.SCIENCE.max());
+    }
+
+    /** Базові показники держави без модифікаторів. */
+    public CountryStats baseStats() {
+        return new CountryStats(gdp, stability, hdi, influence, legitimacy, warWeariness, science);
+    }
+
+    /** Змінює базовий показник держави на {@code delta} з обрізанням до меж показника. */
+    public void addStat(Stat stat, long delta) {
+        Objects.requireNonNull(stat, "stat");
+        long current = stat.of(baseStats());
+        long next;
+        if (delta > 0 && current > Long.MAX_VALUE - delta) {
+            next = stat.max();
+        } else if (delta < 0 && current < Long.MIN_VALUE - delta) {
+            next = stat.min();
+        } else {
+            next = stat.clamp(current + delta);
+        }
+        switch (stat) {
+            case GDP -> this.gdp = next;
+            case STABILITY -> this.stability = (int) next;
+            case HDI -> this.hdi = (int) next;
+            case INFLUENCE -> this.influence = (int) next;
+            case LEGITIMACY -> this.legitimacy = (int) next;
+            case WAR_WEARINESS -> this.warWeariness = (int) next;
+            case SCIENCE -> this.science = (int) next;
+        }
+    }
+
+    /** Скарбниця, млн умовних доларів 1970 року. */
+    public long treasury() {
+        return treasury;
+    }
+
+    public void setTreasury(long treasury) {
+        this.treasury = Checks.inRange("treasury", treasury, 0, Long.MAX_VALUE);
+    }
+
+    /** Розподіл бюджету в bp (сума 10 000). */
+    public BudgetAllocation budget() {
+        return budget;
+    }
+
+    public void setBudget(BudgetAllocation budget) {
+        this.budget = Objects.requireNonNull(budget, "budget");
+    }
+
+    /** Податкова ставка в bp ({@code 0..10_000}). */
+    public int taxRateBp() {
+        return taxRateBp;
+    }
+
+    public void setTaxRateBp(int taxRateBp) {
+        this.taxRateBp = Checks.inRange("tax_rate_bp", taxRateBp, 0, Fixed.BP_SCALE);
+    }
+
+    /** Поточний тренд 5-річного колеса економічного циклу. */
+    public EconomicTrend economicTrend() {
+        return economicTrend;
+    }
+
+    /** Хід встановлення поточного економічного тренду. */
+    public int economicTrendSinceTurn() {
+        return economicTrendSinceTurn;
+    }
+
+    /** Оновлює тренд економічного циклу разом із ходом його встановлення. */
+    public void setEconomicTrend(EconomicTrend trend, int sinceTurn) {
+        this.economicTrend = Objects.requireNonNull(trend, "trend");
+        this.economicTrendSinceTurn = Checks.inRange("economic_trend_since_turn", sinceTurn, 0, Integer.MAX_VALUE);
+    }
+
+    /** Знімок економічного стану держави. */
+    public CountryEconomy economy() {
+        return new CountryEconomy(
+                gdp,
+                stability,
+                hdiProgress,
+                influence,
+                legitimacy,
+                warWeariness,
+                science,
+                treasury,
+                budget,
+                taxRateBp,
+                economicTrend,
+                economicTrendSinceTurn);
     }
 
     /** Частка населення під зброєю, bp. */
@@ -356,7 +589,19 @@ public final class Country {
                 && Objects.equals(religion, that.religion)
                 && startDevelopment.equals(that.startDevelopment)
                 && gdpPerCapita == that.gdpPerCapita
+                && gdp == that.gdp
+                && stability == that.stability
                 && hdi == that.hdi
+                && hdiProgress == that.hdiProgress
+                && influence == that.influence
+                && legitimacy == that.legitimacy
+                && warWeariness == that.warWeariness
+                && science == that.science
+                && treasury == that.treasury
+                && budget.equals(that.budget)
+                && taxRateBp == that.taxRateBp
+                && economicTrend == that.economicTrend
+                && economicTrendSinceTurn == that.economicTrendSinceTurn
                 && armyShareBp == that.armyShareBp
                 && training == that.training
                 && nuclear == that.nuclear

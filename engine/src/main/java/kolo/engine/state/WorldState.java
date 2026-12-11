@@ -25,7 +25,7 @@ import kolo.engine.wheel.RollRecord;
 public final class WorldState {
 
     /** Версія схеми стану; зміна структури підвищує її й додає міграцію снапшота. */
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
 
     /** Календарний рік ходу 0: гра починається 01.01.1970. */
     public static final int START_YEAR = 1970;

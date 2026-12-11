@@ -55,7 +55,8 @@ class ContentPackTest {
                 TestContent.streaks(),
                 TestReligions.content(),
                 TestMaps.CONTENT,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
 
         assertThat(pack.hash()).isEqualTo(HASH);
         assertThat(pack.map()).isSameAs(TestMaps.CONTENT);
@@ -68,6 +69,7 @@ class ContentPackTest {
         assertThat(pack.nuclearStatuses().keySet()).containsExactly(NuclearStatus.values());
         assertThat(pack.personKinds().keySet()).containsExactly(PersonKind.values());
         assertThat(pack.balance()).isEqualTo(TestContent.balance());
+        assertThat(pack.economy()).isEqualTo(TestPower.ECONOMY);
         assertThat(pack.religions().archetypes()).hasSize(2);
         assertThat(pack.balance().religion()).isEqualTo(TestReligions.BALANCE);
     }
@@ -111,7 +113,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()),
+                        TestContent.balance(),
+                        TestPower.ECONOMY),
                 "tech_branches",
                 "energy_science");
         assertMissing(
@@ -134,7 +137,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()),
+                        TestContent.balance(),
+                        TestPower.ECONOMY),
                 "development_levels",
                 -3);
         assertMissing(
@@ -157,7 +161,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()),
+                        TestContent.balance(),
+                        TestPower.ECONOMY),
                 "nuclear_statuses",
                 "program");
     }
@@ -186,7 +191,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()))
+                        TestContent.balance(),
+                        TestPower.ECONOMY))
                 .isInstanceOfSatisfying(ValidationException.class, e -> {
                     assertThat(e.code()).isEqualTo(ErrorCode.DUPLICATE_ID);
                     assertThat(e.details())
@@ -244,7 +250,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()))
+                        TestContent.balance(),
+                        TestPower.ECONOMY))
                 .isInstanceOf(ValidationException.class);
     }
 
@@ -274,7 +281,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()),
+                        TestContent.balance(),
+                        TestPower.ECONOMY),
                 "ideologies");
         assertEmpty(
                 () -> new ContentPack(
@@ -296,7 +304,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()),
+                        TestContent.balance(),
+                        TestPower.ECONOMY),
                 "doctrines");
         assertEmpty(
                 () -> new ContentPack(
@@ -318,7 +327,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()),
+                        TestContent.balance(),
+                        TestPower.ECONOMY),
                 "resources");
         assertThatThrownBy(() -> new ContentPack(
                         " ",
@@ -339,7 +349,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()))
+                        TestContent.balance(),
+                        TestPower.ECONOMY))
                 .isInstanceOfSatisfying(
                         ValidationException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.BLANK_VALUE));
     }
@@ -430,7 +441,8 @@ class ContentPackTest {
                         TestContent.streaks(),
                         TestReligions.content(),
                         TestMaps.CONTENT,
-                        TestContent.balance()),
+                        TestContent.balance(),
+                        TestPower.ECONOMY),
                 "person_kinds",
                 "pretender");
     }
@@ -909,7 +921,8 @@ class ContentPackTest {
                 TestContent.streaks(),
                 religions,
                 TestMaps.CONTENT,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
     }
 
     private static ContentPack withMap(MapContent map, BackstoryContent backstory) {
@@ -933,7 +946,8 @@ class ContentPackTest {
                 TestContent.streaks(),
                 TestReligions.content(),
                 map,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
     }
 
     private static ContentPack withStreaks(StreakContent streaks, BackstoryContent backstory) {
@@ -957,7 +971,8 @@ class ContentPackTest {
                 streaks,
                 TestReligions.content(),
                 TestMaps.CONTENT,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
     }
 
     private static ContentPack withLevels(
@@ -986,7 +1001,8 @@ class ContentPackTest {
                 TestContent.streaks(),
                 TestReligions.content(),
                 TestMaps.CONTENT,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
     }
 
     private static ContentPack withBackstory(List<NuclearStatusDef> statuses, BackstoryContent backstory) {
@@ -1015,7 +1031,8 @@ class ContentPackTest {
                 TestContent.streaks(),
                 TestReligions.content(),
                 TestMaps.CONTENT,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
     }
 
     private static StateFormDef form(String id, List<IdeologyId> ideologies, List<SubIdeologyId> subIdeologies) {
@@ -1052,7 +1069,8 @@ class ContentPackTest {
                 TestContent.streaks(),
                 TestReligions.content(),
                 TestMaps.CONTENT,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
     }
 
     private static ContentPack withTraits(List<TraitDef> traits) {
@@ -1075,7 +1093,8 @@ class ContentPackTest {
                 TestContent.streaks(),
                 TestReligions.content(),
                 TestMaps.CONTENT,
-                TestContent.balance());
+                TestContent.balance(),
+                TestPower.ECONOMY);
     }
 
     private static void assertMissing(Runnable create, String field, Object value) {

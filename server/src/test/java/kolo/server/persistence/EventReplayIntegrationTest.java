@@ -20,6 +20,7 @@ import kolo.engine.generation.world.WorldGenerator;
 import kolo.engine.generation.world.WorldStates;
 import kolo.engine.order.Order;
 import kolo.engine.rng.Rng;
+import kolo.engine.state.BudgetAllocation;
 import kolo.engine.state.CountryId;
 import kolo.engine.state.NpcShare;
 import kolo.engine.state.PendingEventChoice;
@@ -85,11 +86,20 @@ class EventReplayIntegrationTest {
 
     private static Map<CountryId, List<Order>> ordersFor(WorldState state, CountryId player) {
         TreeMap<CountryId, List<Order>> orders = new TreeMap<>();
+        List<Order> playerOrders = new ArrayList<>();
+        if (state.turn() == 0) {
+            playerOrders.add(new Order.SetBudget(new BudgetAllocation(1500, 1000, 2000, 2000, 2000, 500, 1000), 2200));
+            playerOrders.add(new Order.EconomicReform(1));
+        } else if (state.turn() == 5) {
+            playerOrders.add(new Order.EconomicReform(1));
+        }
         for (PendingEventChoice pending : state.pendingChoices().values()) {
             if (pending.chooser().equals(Optional.of(player))) {
-                orders.computeIfAbsent(player, k -> new ArrayList<>())
-                        .add(new Order.EventChoice(pending.id(), new EventChoiceId("branch_a")));
+                playerOrders.add(new Order.EventChoice(pending.id(), new EventChoiceId("branch_a")));
             }
+        }
+        if (!playerOrders.isEmpty()) {
+            orders.put(player, playerOrders);
         }
         return orders;
     }

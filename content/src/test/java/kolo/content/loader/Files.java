@@ -600,6 +600,82 @@ final class Files {
                     fate_tokens: 2
             """;
 
+    static final String ECONOMY = """
+            initial:
+              treasury_gdp_bp: 500
+              stability: 60
+              legitimacy: 60
+              influence: 20
+            default_budget:
+              army: 2000
+              defense: 1000
+              science: 1500
+              social: 2000
+              infrastructure: 1500
+              intel: 500
+              reserve: 1500
+            tax:
+              default_bp: 2000
+              min_bp: 500
+              max_bp: 6000
+              neutral_bp: 2000
+              base_efficiency_bp: 7000
+              stability_efficiency_bp: 4000
+              min_efficiency_bp: 2500
+              max_efficiency_bp: 12500
+              growth_per_1000bp: -60
+              stability_per_1000bp: -8
+            gdp_growth:
+              min_bp: -1500
+              max_bp: 1500
+              infrastructure_baseline_bp: 1500
+              infrastructure_per_1000bp: 80
+              development_economy_bp: 30
+              hdi_neutral: 50
+              hdi_per_10bp: 20
+            stability:
+              base_target: 40
+              hdi_weight_bp: 3000
+              legitimacy_weight_bp: 3000
+              war_weariness_weight_bp: -5000
+              social_baseline_bp: 2000
+              social_target_per_1000bp: 5
+              pull_step_bp: 2500
+              unrest_threshold: 30
+            hdi:
+              social_baseline_bp: 2000
+              social_per_1000bp: 50
+              science_baseline_bp: 1500
+              science_per_1000bp: 20
+              peace_bonus: 25
+              war_weariness_penalty_per_10: -15
+              low_stability_threshold: 30
+              low_stability_penalty: -30
+              min_delta: -200
+              max_delta: 200
+            science:
+              base_points: 5
+              per_10_hdi: 4
+              per_1000_budget_bp: 10
+              per_development_level: 5
+            cycle:
+              interval_years: 5
+              stability_neutral: 50
+              stability_advantage_per_10: 4
+              hdi_neutral: 50
+              hdi_advantage_per_10: 2
+              reform_cost_gdp_bp: 200
+              reform_stability_penalty: -3
+              reform_stability_duration: 2
+              sectors:
+                - { trend: crisis, name: Криза, description: Спад., weight: 600, tier: crit_fail, quality: 5, gdp_growth_bp: -500 }
+                - { trend: recession, name: Рецесія, description: Скорочення., weight: 1400, tier: fail, quality: 20, gdp_growth_bp: -200 }
+                - { trend: stagnation, name: Стагнація, description: Застій., weight: 2000, tier: fail, quality: 35, gdp_growth_bp: 0 }
+                - { trend: stability, name: Стабільність, description: Спокійний ріст., weight: 2600, tier: partial, quality: 50, gdp_growth_bp: 150 }
+                - { trend: growth, name: Ріст, description: Пожвавлення., weight: 2400, tier: success, quality: 75, gdp_growth_bp: 350 }
+                - { trend: boom, name: Бум, description: Піднесення., weight: 1000, tier: crit_success, quality: 95, gdp_growth_bp: 600 }
+            """;
+
     private final TreeMap<String, String> files = new TreeMap<>();
 
     private Files() {
@@ -618,6 +694,7 @@ final class Files {
         files.put(ContentLoader.RELIGIONS, RELIGIONS);
         files.put(ContentLoader.MAP, MAP);
         files.put(ContentLoader.BALANCE, BALANCE);
+        files.put(ContentLoader.ECONOMY, ECONOMY);
     }
 
     static Files valid() {

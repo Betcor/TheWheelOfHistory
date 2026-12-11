@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 import kolo.engine.error.ErrorDetails;
 import kolo.engine.error.InvariantViolationException;
+import kolo.engine.util.Fixed;
 
 /**
  * Інваріанти стану світу (перевіряються після генерації й після кожного ходу). Порушення — баг рушія, а не помилка
@@ -65,6 +66,38 @@ public final class WorldInvariants {
                     "start_development",
                     id);
             require(country.hdi() >= Stat.HDI.min() && country.hdi() <= Stat.HDI.max(), "country_hdi", id);
+            require(country.gdp() >= Stat.GDP.min(), "country_gdp", id);
+            require(
+                    country.stability() >= Stat.STABILITY.min() && country.stability() <= Stat.STABILITY.max(),
+                    "country_stability",
+                    id);
+            require(
+                    country.hdiProgress() >= -CountryEconomy.HDI_PROGRESS_MAX
+                            && country.hdiProgress() <= CountryEconomy.HDI_PROGRESS_MAX,
+                    "country_hdi_progress",
+                    id);
+            require(
+                    country.influence() >= Stat.INFLUENCE.min() && country.influence() <= Stat.INFLUENCE.max(),
+                    "country_influence",
+                    id);
+            require(
+                    country.legitimacy() >= Stat.LEGITIMACY.min() && country.legitimacy() <= Stat.LEGITIMACY.max(),
+                    "country_legitimacy",
+                    id);
+            require(
+                    country.warWeariness() >= Stat.WAR_WEARINESS.min()
+                            && country.warWeariness() <= Stat.WAR_WEARINESS.max(),
+                    "country_war_weariness",
+                    id);
+            require(country.science() >= Stat.SCIENCE.min(), "country_science", id);
+            require(country.treasury() >= 0, "country_treasury", id);
+            require(country.budget() != null, "country_budget", id);
+            require(country.taxRateBp() >= 0 && country.taxRateBp() <= Fixed.BP_SCALE, "country_tax_rate_bp", id);
+            require(country.economicTrend() != null, "country_economic_trend", id);
+            require(
+                    country.economicTrendSinceTurn() >= 0 && country.economicTrendSinceTurn() <= state.turn(),
+                    "country_economic_trend_since_turn",
+                    id);
             require(country.armyShareBp() >= 0 && country.armyShareBp() <= 10_000, "army_share_bp", id);
             require(country.training() >= Training.MIN && country.training() <= Training.MAX, "training", id);
             require(
