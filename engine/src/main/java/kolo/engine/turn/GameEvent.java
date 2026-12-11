@@ -50,6 +50,10 @@ public record GameEvent(
     public static final String TYPE_ECONOMIC_CYCLE = "ECONOMIC_CYCLE";
     public static final String TYPE_ECONOMIC_REFORM = "ECONOMIC_REFORM";
     public static final String TYPE_ECONOMY_YEARLY = "ECONOMY_YEARLY";
+    public static final String TYPE_CONSTRUCTION_STARTED = "CONSTRUCTION_STARTED";
+    public static final String TYPE_CONSTRUCTION_COMPLETED = "CONSTRUCTION_COMPLETED";
+    public static final String TYPE_CONSTRUCTION_CANCELLED = "CONSTRUCTION_CANCELLED";
+    public static final String TYPE_COLONIZATION = "COLONIZATION";
 
     public GameEvent {
         Objects.requireNonNull(id, "id");

@@ -1,0 +1,125 @@
+# Урбанізація, будівлі, колесо будівництва й колонізація вільних провінцій (GD §5.3).
+# Усі числа нижче — початкові значення для балансу (запропоновано).
+
+# Рівні урбанізації провінцій 1..5.
+urbanization:
+  # Пороги населення провінції (тис.) для рівнів 2, 3, 4, 5.
+  thresholds_k: [100, 300, 800, 2000]
+  # Мінімальний рівень урбанізації столиці на старті.
+  capital_min: 3
+  # Скільки слотів будівель дає кожен рівень урбанізації.
+  slots_per_level: 2
+  # Розвиток міста на наступний рівень: вартість у bp ВВП і тривалість, років (з рівня 1, 2, 3, 4).
+  develop:
+    - { cost_gdp_bp: 100, years: 2 }
+    - { cost_gdp_bp: 200, years: 3 }
+    - { cost_gdp_bp: 400, years: 4 }
+    - { cost_gdp_bp: 800, years: 5 }
+  # Щорічні ефекти за кожен рівень урбанізації понад перший (сума по провінціях країни).
+  effects_per_level:
+    gdp_growth_bp: 5
+    science: 1
+    stability: 0
+    hdi_hundredths: 2
+
+# Будівлі: вартість — частка ВВП у bp, requires — none | deposit | coast,
+# ideology_cost_bp — множник вартості для ідеології (10000 — без змін).
+buildings:
+  - id: bank
+    category: economy
+    cost_gdp_bp: 120
+    years: 2
+    requires: none
+    effects: { gdp_growth_bp: 3, science: 0, stability: 0, hdi_hundredths: 0 }
+  - id: factory
+    category: industry
+    cost_gdp_bp: 150
+    years: 2
+    requires: none
+    ideology_cost_bp: { socialism: 8000 }
+    effects: { gdp_growth_bp: 6, science: 0, stability: 0, hdi_hundredths: 0 }
+  - id: mine
+    category: industry
+    cost_gdp_bp: 120
+    years: 2
+    requires: deposit
+    effects: { gdp_growth_bp: 5, science: 0, stability: 0, hdi_hundredths: 0 }
+  - id: trade_port
+    category: economy
+    cost_gdp_bp: 200
+    years: 3
+    requires: coast
+    effects: { gdp_growth_bp: 6, science: 0, stability: 0, hdi_hundredths: 0 }
+  - id: research_institute
+    category: science
+    cost_gdp_bp: 180
+    years: 2
+    requires: none
+    effects: { gdp_growth_bp: 0, science: 1, stability: 0, hdi_hundredths: 0 }
+  - id: hospital
+    category: social
+    cost_gdp_bp: 100
+    years: 2
+    requires: none
+    effects: { gdp_growth_bp: 0, science: 0, stability: 1, hdi_hundredths: 2 }
+  - id: university
+    category: science
+    cost_gdp_bp: 250
+    years: 3
+    requires: none
+    effects: { gdp_growth_bp: 0, science: 2, stability: 0, hdi_hundredths: 1 }
+  - id: power_plant
+    category: industry
+    cost_gdp_bp: 300
+    years: 4
+    requires: none
+    effects: { gdp_growth_bp: 8, science: 0, stability: 0, hdi_hundredths: 0 }
+  - id: temple
+    category: culture
+    cost_gdp_bp: 60
+    years: 1
+    requires: none
+    ideology_cost_bp: { theocracy: 7000 }
+    effects: { gdp_growth_bp: 0, science: 0, stability: 1, hdi_hundredths: 0 }
+  - id: propaganda_center
+    category: social
+    cost_gdp_bp: 80
+    years: 1
+    requires: none
+    effects: { gdp_growth_bp: 0, science: 0, stability: 1, hdi_hundredths: 0 }
+
+# Колесо будівництва: крутиться, коли проєкт завершується. Сектори від найгіршого до найкращого,
+# weight — частка в bp, tier не спадає.
+construction_wheel:
+  sectors:
+    - { id: failure, weight: 800, tier: crit_fail, quality: 5 }
+    - { id: overrun, weight: 1200, tier: fail, quality: 25 }
+    - { id: delay, weight: 2000, tier: partial, quality: 50 }
+    - { id: success, weight: 6000, tier: success, quality: 80 }
+  # Додаткова вартість при перевитраті — частка вартості проєкту в bp.
+  overrun_bp: 3000
+  # Перевага колеса: за стабільність, урбанізацію й інфраструктуру.
+  advantage:
+    stability_neutral: 50
+    stability_per_10: 4
+    urbanization_per_level: 5
+    infrastructure_baseline_bp: 1500
+    infrastructure_per_1000: 5
+
+# Колонізація вільної провінції.
+colonization:
+  cost_gdp_bp: 150
+  min_stability: 40
+  sectors:
+    - { id: scandal, weight: 1000, tier: crit_fail, quality: 5 }
+    - { id: resistance, weight: 2500, tier: fail, quality: 25 }
+    - { id: failure, weight: 1500, tier: fail, quality: 40 }
+    - { id: success, weight: 5000, tier: success, quality: 80 }
+  # Штраф стабільності при опорі місцевих (величина).
+  resistance_stability: 5
+  # Штрафи впливу й легітимності при скандалі (величини).
+  scandal_influence: 5
+  scandal_legitimacy: 5
+  advantage:
+    stability_neutral: 50
+    stability_per_10: 4

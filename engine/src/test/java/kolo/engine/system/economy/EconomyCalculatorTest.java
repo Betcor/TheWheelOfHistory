@@ -31,17 +31,20 @@ class EconomyCalculatorTest {
     @Test
     void gdpGrowthReflectsTrendInfrastructureTaxDevelopmentAndHdi() {
         BudgetAllocation neutral = ECO.defaultBudget();
-        int baseGrowth = EconomyCalculator.gdpGrowthBp(ECO, EconomicTrend.STABILITY, neutral, 2000, 0, 50);
+        int baseGrowth = EconomyCalculator.gdpGrowthBp(
+                ECO, EconomicTrend.STABILITY, neutral, 2000, 0, 50, DevelopmentEffects.ZERO);
         assertThat(baseGrowth).isEqualTo(150);
 
         // Вища інфраструктура й нижчі податки прискорюють ріст
         BudgetAllocation proGrowth = new BudgetAllocation(1000, 500, 1500, 2000, 3500, 500, 1000);
-        int fastGrowth = EconomyCalculator.gdpGrowthBp(ECO, EconomicTrend.BOOM, proGrowth, 1000, 2, 80);
+        int fastGrowth =
+                EconomyCalculator.gdpGrowthBp(ECO, EconomicTrend.BOOM, proGrowth, 1000, 2, 80, DevelopmentEffects.ZERO);
         assertThat(fastGrowth).isGreaterThan(baseGrowth);
         assertThat(fastGrowth).isLessThanOrEqualTo(ECO.gdpGrowth().maxBp());
 
         // Криза й високі податки гальмують економіку
-        int slowGrowth = EconomyCalculator.gdpGrowthBp(ECO, EconomicTrend.CRISIS, neutral, 5000, -3, 20);
+        int slowGrowth = EconomyCalculator.gdpGrowthBp(
+                ECO, EconomicTrend.CRISIS, neutral, 5000, -3, 20, DevelopmentEffects.ZERO);
         assertThat(slowGrowth).isLessThan(0);
         assertThat(slowGrowth).isGreaterThanOrEqualTo(ECO.gdpGrowth().minBp());
     }
@@ -60,8 +63,10 @@ class EconomyCalculatorTest {
         CountryStats healthy = new CountryStats(10_000L, 60, 80, 30, 80, 0, 40);
         CountryStats exhausted = new CountryStats(10_000L, 60, 40, 30, 40, 80, 20);
 
-        int highTarget = EconomyCalculator.targetStability(ECO, healthy, ECO.defaultBudget(), 2000);
-        int lowTarget = EconomyCalculator.targetStability(ECO, exhausted, ECO.defaultBudget(), 4000);
+        int highTarget =
+                EconomyCalculator.targetStability(ECO, healthy, ECO.defaultBudget(), 2000, DevelopmentEffects.ZERO);
+        int lowTarget =
+                EconomyCalculator.targetStability(ECO, exhausted, ECO.defaultBudget(), 4000, DevelopmentEffects.ZERO);
         assertThat(highTarget).isGreaterThan(lowTarget);
 
         // Тяжіння зверху і знизу сходиться рівно до цілі
@@ -106,11 +111,47 @@ class EconomyCalculatorTest {
 
     @Test
     void sciencePotentialReflectsHdiBudgetAndDevelopment() {
-        int base = EconomyCalculator.nextScience(ECO.science(), 50, 1500, 0);
-        int high = EconomyCalculator.nextScience(ECO.science(), 80, 3000, 2);
-        int floor = EconomyCalculator.nextScience(ECO.science(), 0, 0, -3);
+        int base = EconomyCalculator.nextScience(ECO.science(), 50, 1500, 0, DevelopmentEffects.ZERO);
+        int high = EconomyCalculator.nextScience(ECO.science(), 80, 3000, 2, DevelopmentEffects.ZERO);
+        int floor = EconomyCalculator.nextScience(ECO.science(), 0, 0, -3, DevelopmentEffects.ZERO);
 
         assertThat(high).isGreaterThan(base);
         assertThat(floor).isEqualTo(1);
+    }
+
+    @Test
+    void positiveDevelopmentEffectsRaiseEachStat() {
+        DevelopmentEffects fx = new DevelopmentEffects(40, 3, 2, 5);
+        BudgetAllocation neutral = ECO.defaultBudget();
+        CountryStats stats = new CountryStats(10_000L, 60, 50, 30, 50, 0, 40);
+
+        assertThat(EconomyCalculator.gdpGrowthBp(ECO, EconomicTrend.STABILITY, neutral, 2000, 0, 50, fx))
+                .isEqualTo(EconomyCalculator.gdpGrowthBp(
+                                ECO, EconomicTrend.STABILITY, neutral, 2000, 0, 50, DevelopmentEffects.ZERO)
+                        + 40);
+        assertThat(EconomyCalculator.targetStability(ECO, stats, neutral, 2000, fx))
+                .isGreaterThan(EconomyCalculator.targetStability(ECO, stats, neutral, 2000, DevelopmentEffects.ZERO));
+        assertThat(EconomyCalculator.hdiDeltaHundredths(ECO, stats, neutral, fx))
+                .isGreaterThan(EconomyCalculator.hdiDeltaHundredths(ECO, stats, neutral, DevelopmentEffects.ZERO));
+        assertThat(EconomyCalculator.nextScience(ECO.science(), 50, 1500, 0, fx))
+                .isGreaterThan(EconomyCalculator.nextScience(ECO.science(), 50, 1500, 0, DevelopmentEffects.ZERO));
+    }
+
+    @Test
+    void developmentEffectsRespectClamps() {
+        DevelopmentEffects huge = new DevelopmentEffects(1_000_000, 1_000_000, 1_000_000, 1_000_000);
+        BudgetAllocation neutral = ECO.defaultBudget();
+        CountryStats stats = new CountryStats(10_000L, 60, 50, 30, 50, 0, 40);
+
+        assertThat(EconomyCalculator.gdpGrowthBp(ECO, EconomicTrend.BOOM, neutral, 2000, 0, 50, huge))
+                .isEqualTo(ECO.gdpGrowth().maxBp());
+        assertThat(EconomyCalculator.targetStability(ECO, stats, neutral, 2000, huge))
+                .isEqualTo(100);
+        assertThat(EconomyCalculator.hdiDeltaHundredths(ECO, stats, neutral, huge))
+                .isEqualTo(ECO.hdi().maxDelta());
+        // Наука обмежена лише знизу (1) і Stat.SCIENCE.max(): ефект додається повністю.
+        assertThat(EconomyCalculator.nextScience(ECO.science(), 50, 1500, 0, huge))
+                .isEqualTo(
+                        EconomyCalculator.nextScience(ECO.science(), 50, 1500, 0, DevelopmentEffects.ZERO) + 1_000_000);
     }
 }

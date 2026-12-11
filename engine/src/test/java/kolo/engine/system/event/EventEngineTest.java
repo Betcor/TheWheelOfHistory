@@ -949,6 +949,7 @@ class EventEngineTest {
                 base.map(),
                 balance,
                 base.economy(),
+                base.buildings(),
                 events);
     }
 }

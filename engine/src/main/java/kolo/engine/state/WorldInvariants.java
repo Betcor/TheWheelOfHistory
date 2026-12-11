@@ -23,6 +23,7 @@ public final class WorldInvariants {
         checkPeople(state);
         checkReligions(state);
         checkEvents(state);
+        checkProjects(state);
         checkIdSequence(state);
     }
 
@@ -47,6 +48,49 @@ public final class WorldInvariants {
             requireCountry(state, province.owner(), "province_owner", province.id());
             requireCountry(state, province.controller(), "province_controller", province.id());
             checkFlags(province.flags(), state.turn(), "province_flags");
+            require(
+                    province.urbanization() >= Province.MIN_URBANIZATION
+                            && province.urbanization() <= Province.MAX_URBANIZATION,
+                    "province_urbanization",
+                    province.id().value());
+            require(
+                    province.buildings().isEmpty() || province.owner().isPresent(),
+                    "province_buildings_owned",
+                    province.id().value());
+        }
+    }
+
+    // Структурні правила проєктів; ліміт слотів залежить від контенту й перевіряється у фазі будівництва.
+    private static void checkProjects(WorldState state) {
+        TreeSet<String> active = new TreeSet<>();
+        for (Map.Entry<Long, ConstructionProject> entry : state.projects().entrySet()) {
+            ConstructionProject project = entry.getValue();
+            long seq = project.seq();
+            require(entry.getKey() == seq, "project_key", seq);
+            require(state.countries().containsKey(project.country()), "project_country", seq);
+            require((project.kind() == ProjectKind.BUILD) == (project.building() != null), "project_building", seq);
+            Province province = state.provinces().get(project.province());
+            require(
+                    province != null && province.owner().equals(Optional.of(project.country())),
+                    "project_province_owned",
+                    seq);
+            if (province != null) {
+                // Місто на максимумі не розвивають, а збудоване не будують удруге.
+                require(
+                        project.kind() != ProjectKind.DEVELOP_CITY
+                                || province.urbanization() < Province.MAX_URBANIZATION,
+                        "project_max_urbanization",
+                        seq);
+                require(
+                        project.building() == null || !province.buildings().contains(project.building()),
+                        "project_already_built",
+                        seq);
+            }
+            String target = project.province().value() + "/" + project.kind() + "/"
+                    + (project.building() == null ? "" : project.building().value());
+            require(active.add(target), "project_duplicate", seq);
+            require(project.startedTurn() <= state.turn(), "project_started_turn", seq);
+            require(project.completesTurn() >= state.turn(), "project_completes_turn", seq);
         }
     }
 
@@ -185,11 +229,13 @@ public final class WorldInvariants {
         state.religions().keySet().forEach(id -> numbers.add(id.number()));
         state.pendingChoices().keySet().forEach(id -> numbers.add(id.number()));
         state.eventQueue().forEach(queued -> numbers.add(queued.seq()));
+        state.projects().keySet().forEach(numbers::add);
         int issued = state.countries().size()
                 + state.people().size()
                 + state.religions().size()
                 + state.pendingChoices().size()
-                + state.eventQueue().size();
+                + state.eventQueue().size()
+                + state.projects().size();
         require(numbers.size() == issued, "id_seq_unique", issued);
         require(numbers.isEmpty() || state.nextIdSeq() > numbers.last(), "next_id_seq", state.nextIdSeq());
     }

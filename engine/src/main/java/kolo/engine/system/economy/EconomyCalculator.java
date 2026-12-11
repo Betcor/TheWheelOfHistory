@@ -54,10 +54,12 @@ public final class EconomyCalculator {
             BudgetAllocation budget,
             int taxRateBp,
             int devEconomy,
-            int effectiveHdi) {
+            int effectiveHdi,
+            DevelopmentEffects effects) {
         Objects.requireNonNull(eco, "eco");
         Objects.requireNonNull(trend, "trend");
         Objects.requireNonNull(budget, "budget");
+        Objects.requireNonNull(effects, "effects");
 
         int trendBp = eco.cycle().sector(trend).gdpGrowthBp();
         int infraBp = Fixed.mulDiv(
@@ -69,7 +71,7 @@ public final class EconomyCalculator {
         int hdiBp = Fixed.mulDiv(
                 effectiveHdi - eco.gdpGrowth().hdiNeutral(), eco.gdpGrowth().hdiPer10Bp(), 10);
 
-        long total = (long) trendBp + infraBp + taxBp + devBp + hdiBp;
+        long total = (long) trendBp + infraBp + taxBp + devBp + hdiBp + effects.gdpGrowthBp();
         return Math.clamp(total, eco.gdpGrowth().minBp(), eco.gdpGrowth().maxBp());
     }
 
@@ -95,10 +97,16 @@ public final class EconomyCalculator {
     }
 
     /** Цільова стабільність (0..100): ІЛР, легітимність, втома від війни, соціалка, податки (GD §5.2). */
-    public static int targetStability(EconomyDef eco, CountryStats effective, BudgetAllocation budget, int taxRateBp) {
+    public static int targetStability(
+            EconomyDef eco,
+            CountryStats effective,
+            BudgetAllocation budget,
+            int taxRateBp,
+            DevelopmentEffects effects) {
         Objects.requireNonNull(eco, "eco");
         Objects.requireNonNull(effective, "effective");
         Objects.requireNonNull(budget, "budget");
+        Objects.requireNonNull(effects, "effects");
 
         EconomyDef.Stability def = eco.stability();
         int hdiPart = Fixed.applyBp(effective.hdi(), def.hdiWeightBp());
@@ -107,7 +115,13 @@ public final class EconomyCalculator {
         int socialPart = Fixed.mulDiv(budget.socialBp() - def.socialBaselineBp(), def.socialTargetPer1000Bp(), 1000);
         int taxPart = Fixed.mulDiv(taxRateBp - eco.tax().neutralBp(), eco.tax().stabilityPer1000Bp(), 1000);
 
-        long target = (long) def.baseTarget() + hdiPart + legitimacyPart + warPart + socialPart + taxPart;
+        long target = (long) def.baseTarget()
+                + hdiPart
+                + legitimacyPart
+                + warPart
+                + socialPart
+                + taxPart
+                + effects.stability();
         return (int) Stat.STABILITY.clamp(target);
     }
 
@@ -126,10 +140,12 @@ public final class EconomyCalculator {
     }
 
     /** Річна зміна ІЛР у сотих частках одиниці (GD §5.2). */
-    public static int hdiDeltaHundredths(EconomyDef eco, CountryStats effective, BudgetAllocation budget) {
+    public static int hdiDeltaHundredths(
+            EconomyDef eco, CountryStats effective, BudgetAllocation budget, DevelopmentEffects effects) {
         Objects.requireNonNull(eco, "eco");
         Objects.requireNonNull(effective, "effective");
         Objects.requireNonNull(budget, "budget");
+        Objects.requireNonNull(effects, "effects");
 
         EconomyDef.Hdi def = eco.hdi();
         int socialPart = Fixed.mulDiv(budget.socialBp() - def.socialBaselineBp(), def.socialPer1000Bp(), 1000);
@@ -139,7 +155,7 @@ public final class EconomyCalculator {
                 : Fixed.mulDiv(effective.warWeariness(), def.warWearinessPenaltyPer10(), 10);
         int stabilityPenalty = effective.stability() < def.lowStabilityThreshold() ? def.lowStabilityPenalty() : 0;
 
-        long total = (long) socialPart + sciencePart + peaceOrWar + stabilityPenalty;
+        long total = (long) socialPart + sciencePart + peaceOrWar + stabilityPenalty + effects.hdiHundredths();
         return Math.clamp(total, def.minDelta(), def.maxDelta());
     }
 
@@ -159,12 +175,19 @@ public final class EconomyCalculator {
     }
 
     /** Базовий науковий потенціал держави, очок/рік (GD §5.2). */
-    public static int nextScience(EconomyDef.Science def, int effectiveHdi, int scienceBudgetBp, int devEnergyScience) {
+    public static int nextScience(
+            EconomyDef.Science def,
+            int effectiveHdi,
+            int scienceBudgetBp,
+            int devEnergyScience,
+            DevelopmentEffects effects) {
         Objects.requireNonNull(def, "def");
+        Objects.requireNonNull(effects, "effects");
         long raw = (long) def.basePoints()
                 + Fixed.mulDiv(effectiveHdi, def.per10Hdi(), 10)
                 + Fixed.mulDiv(scienceBudgetBp, def.per1000BudgetBp(), 1000)
-                + (long) devEnergyScience * def.perDevelopmentLevel();
+                + (long) devEnergyScience * def.perDevelopmentLevel()
+                + effects.science();
         return (int) Math.clamp(raw, 1L, Stat.SCIENCE.max());
     }
 }

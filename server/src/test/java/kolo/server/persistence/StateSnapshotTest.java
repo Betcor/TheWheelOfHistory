@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import kolo.engine.content.BuildingId;
+import kolo.engine.content.BuildingsDef;
 import kolo.engine.content.event.EventId;
 import kolo.engine.error.ErrorCode;
 import kolo.engine.error.SaveFileException;
@@ -21,12 +23,14 @@ import kolo.engine.modifier.Modifier;
 import kolo.engine.modifier.ModifierSource;
 import kolo.engine.modifier.ModifierTarget;
 import kolo.engine.modifier.SourceKind;
+import kolo.engine.state.ConstructionProject;
 import kolo.engine.state.Country;
 import kolo.engine.state.EventInstanceId;
 import kolo.engine.state.EventTarget;
 import kolo.engine.state.EventVar;
 import kolo.engine.state.GameMap;
 import kolo.engine.state.PendingEventChoice;
+import kolo.engine.state.ProjectKind;
 import kolo.engine.state.Province;
 import kolo.engine.state.QueuedEvent;
 import kolo.engine.state.Religion;
@@ -308,7 +312,10 @@ class StateSnapshotTest {
                 obj.remove(economyFields);
                 obj.get("generation_rolls").forEach(r -> ((ObjectNode) r).remove("id"));
             });
-            root.get("provinces").forEach(node -> ((ObjectNode) node).remove(List.of("flags", "counters")));
+            root.get("provinces")
+                    .forEach(node ->
+                            ((ObjectNode) node).remove(List.of("flags", "counters", "urbanization", "buildings")));
+            root.remove("projects");
             root.get("religions").forEach(node -> ((ObjectNode) node).remove(List.of("flags", "counters")));
             root.get("generation_rolls").forEach(r -> ((ObjectNode) r).remove("id"));
         });
@@ -319,6 +326,8 @@ class StateSnapshotTest {
         assertThat(migrated.state().flags()).isEmpty();
         assertThat(migrated.state().eventQueue()).isEmpty();
         assertThat(migrated.state().nextGlobalEventTurn()).isEmpty();
+        assertThat(migrated.state().provinces()).isEqualTo(STATE.provinces());
+        assertThat(migrated.state().projects()).isEmpty();
         assertThat(migrated.state().countries().values()).allSatisfy(country -> {
             assertThat(country.gdp()).isPositive();
             assertThat(country.stability()).isEqualTo(50);
@@ -348,6 +357,8 @@ class StateSnapshotTest {
         byte[] v2StateBytes = SnapshotJson.edit(StateSnapshot.of(STATE, v2Map).json(), root -> {
             root.put("schema_version", 2);
             root.get("countries").forEach(node -> ((ObjectNode) node).remove(economyFields));
+            root.get("provinces").forEach(node -> ((ObjectNode) node).remove(List.of("urbanization", "buildings")));
+            root.remove("projects");
         });
 
         StateSnapshot migrated = StateSnapshot.read(v2StateBytes, v2Map);
@@ -357,7 +368,169 @@ class StateSnapshotTest {
             assertThat(country.gdp()).isPositive();
             assertThat(country.budget().reserveBp()).isEqualTo(1500);
         });
+        assertThat(migrated.state().provinces()).isEqualTo(STATE.provinces());
         assertThat(StateSnapshot.read(migrated.json(), v2Map).hash()).isEqualTo(migrated.hash());
+    }
+
+    @Test
+    void migratesSchemaV3StateToCurrentVersion() {
+        byte[] v3MapBytes = SnapshotWriter.map(STATE.map(), 3);
+        MapSnapshot v3Map = MapSnapshot.read(v3MapBytes);
+        byte[] v3StateBytes = SnapshotJson.edit(StateSnapshot.of(STATE, v3Map).json(), root -> {
+            root.put("schema_version", 3);
+            root.get("provinces").forEach(node -> ((ObjectNode) node).remove(List.of("urbanization", "buildings")));
+            root.remove("projects");
+        });
+
+        StateSnapshot migrated = StateSnapshot.read(v3StateBytes, v3Map);
+
+        assertThat(migrated.state().schemaVersion()).isEqualTo(WorldState.SCHEMA_VERSION);
+        assertThat(migrated.state().provinces()).isEqualTo(STATE.provinces());
+        assertThat(migrated.state().countries()).isEqualTo(STATE.countries());
+        assertThat(migrated.state().projects()).isEmpty();
+        assertThat(migrated.state().provinces().values())
+                .anySatisfy(province -> assertThat(province.urbanization()).isGreaterThan(1));
+        assertThat(StateSnapshot.read(migrated.json(), v3Map).hash()).isEqualTo(migrated.hash());
+    }
+
+    @Test
+    void migrationConstantsMatchBundledBuildings() {
+        BuildingsDef.Urbanization bundled = TestWorlds.PACK.buildings().urbanization();
+
+        assertThat(SnapshotReader.DEFAULT_THRESHOLDS_K).isEqualTo(bundled.thresholdsK());
+        assertThat(SnapshotReader.DEFAULT_CAPITAL_MIN).isEqualTo(bundled.capitalMin());
+    }
+
+    @Test
+    void buildingsAndProjectsRoundTripInSchemaV4() {
+        WorldState state = stateWithProjects();
+
+        StateSnapshot read = StateSnapshot.read(StateSnapshot.of(state, MAP).json(), MAP);
+
+        assertThat(read.state()).isEqualTo(state);
+        assertThat(read.state().projects()).hasSize(2);
+        assertThat(read.state().provinces().values())
+                .anySatisfy(province -> assertThat(province.buildings()).isNotEmpty());
+        assertThat(read.hash()).isEqualTo(StateSnapshot.of(state, MAP).hash());
+    }
+
+    @Test
+    void urbanizationOutOfRangeIsMalformed() {
+        assertMalformed(
+                edit(root -> ((ObjectNode) root.get("provinces").get(0)).put("urbanization", 6)),
+                MAP,
+                "provinces[0].urbanization",
+                "out_of_range");
+        assertMalformed(
+                edit(root -> ((ObjectNode) root.get("provinces").get(0)).put("urbanization", 0)),
+                MAP,
+                "provinces[0].urbanization",
+                "out_of_range");
+    }
+
+    @Test
+    void duplicateBuildingIsMalformed() {
+        byte[] json = edit(root -> ((ObjectNode) root.get("provinces").get(0))
+                .putArray("buildings")
+                .add("market")
+                .add("market"));
+
+        assertMalformed(json, MAP, "provinces[0].buildings[1]", "duplicate_id");
+    }
+
+    @Test
+    void duplicateProjectSeqIsMalformed() {
+        byte[] json = projectEdit(projects -> projects.add(projects.get(0).deepCopy()));
+
+        assertMalformed(json, MAP, "projects[2]", "duplicate_id");
+    }
+
+    @Test
+    void buildProjectWithoutBuildingIsMalformed() {
+        byte[] json = projectEdit(projects -> ((ObjectNode) projects.get(0)).putNull("building"));
+
+        assertMalformed(json, MAP, "projects[0]", "invalid_kind_building");
+    }
+
+    @Test
+    void developProjectWithBuildingIsMalformed() {
+        byte[] json = projectEdit(projects -> ((ObjectNode) projects.get(1)).put("building", "market"));
+
+        assertMalformed(json, MAP, "projects[1].building", "invalid_kind_building");
+    }
+
+    @Test
+    void unknownProjectKindIsMalformed() {
+        byte[] json = projectEdit(projects -> ((ObjectNode) projects.get(0)).put("kind", "raze"));
+
+        assertMalformed(json, MAP, "projects[0].kind", "unknown_value");
+    }
+
+    @Test
+    void projectOfForeignProvinceFailsInvariants() {
+        WorldState state = stateWithProjects();
+        ConstructionProject project = state.projects().firstEntry().getValue();
+        Country other = state.countries().values().stream()
+                .filter(country -> !country.id().equals(project.country()))
+                .findFirst()
+                .orElseThrow();
+        state.projects()
+                .put(
+                        project.seq(),
+                        new ConstructionProject(
+                                project.seq(),
+                                other.id(),
+                                project.province(),
+                                project.kind(),
+                                project.building(),
+                                project.cost(),
+                                project.startedTurn(),
+                                project.completesTurn(),
+                                project.delayed()));
+        byte[] json = StateSnapshot.of(state, MAP).json();
+
+        assertThatThrownBy(() -> StateSnapshot.read(json, MAP))
+                .isInstanceOfSatisfying(
+                        SaveFileException.class,
+                        e -> assertThat(e.details()).containsEntry("cause", "invariant_violation"));
+    }
+
+    /** Стан з будівлею в столиці першої країни й двома проєктами (будівництво та розвиток міста). */
+    private static WorldState stateWithProjects() {
+        WorldState state = STATE.deepCopy();
+        Country country = state.countries().firstEntry().getValue();
+        Province capital = state.provinces().get(country.capital());
+        capital.setUrbanization(Province.MAX_URBANIZATION - 1);
+        BuildingId building = TestWorlds.PACK.buildings().byId().firstKey();
+        capital.buildings().add(building);
+        BuildingId other = TestWorlds.PACK.buildings().byId().lastKey();
+        long buildSeq = state.takeId();
+        state.projects()
+                .put(
+                        buildSeq,
+                        new ConstructionProject(
+                                buildSeq, country.id(), capital.id(), ProjectKind.BUILD, other, 120, 0, 3, false));
+        long developSeq = state.takeId();
+        state.projects()
+                .put(
+                        developSeq,
+                        new ConstructionProject(
+                                developSeq,
+                                country.id(),
+                                capital.id(),
+                                ProjectKind.DEVELOP_CITY,
+                                null,
+                                80,
+                                0,
+                                2,
+                                true));
+        return state;
+    }
+
+    private static byte[] projectEdit(Consumer<ArrayNode> change) {
+        return SnapshotJson.edit(
+                StateSnapshot.of(stateWithProjects(), MAP).json(),
+                root -> change.accept((ArrayNode) root.get("projects")));
     }
 
     private static RollRecord seasonRoll() {

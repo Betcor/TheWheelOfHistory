@@ -25,7 +25,7 @@ import kolo.engine.wheel.RollRecord;
 public final class WorldState {
 
     /** Версія схеми стану; зміна структури підвищує її й додає міграцію снапшота. */
-    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION = 4;
 
     /** Календарний рік ходу 0: гра починається 01.01.1970. */
     public static final int START_YEAR = 1970;
@@ -49,6 +49,7 @@ public final class WorldState {
     private final TreeMap<EventInstanceId, PendingEventChoice> pendingChoices;
     private OptionalInt nextGlobalEventTurn;
     private OptionalInt lastExtraordinaryTurn;
+    private final TreeMap<Long, ConstructionProject> projects;
 
     /**
      * @param contentHash хеш контенту, з яким створено світ; клієнт і сервер звіряють його
@@ -112,6 +113,51 @@ public final class WorldState {
             Map<EventInstanceId, PendingEventChoice> pendingChoices,
             OptionalInt nextGlobalEventTurn,
             OptionalInt lastExtraordinaryTurn) {
+        this(
+                schemaVersion,
+                contentHash,
+                seed,
+                turn,
+                nextIdSeq,
+                map,
+                countries,
+                provinces,
+                people,
+                religions,
+                generationRolls,
+                tags,
+                flags,
+                counters,
+                eventQueue,
+                firedEvents,
+                pendingChoices,
+                nextGlobalEventTurn,
+                lastExtraordinaryTurn,
+                new TreeMap<>());
+    }
+
+    /** @param projects будівельні проєкти за {@code seq} */
+    public WorldState(
+            int schemaVersion,
+            String contentHash,
+            long seed,
+            int turn,
+            long nextIdSeq,
+            GameMap map,
+            Map<CountryId, Country> countries,
+            Map<ProvinceId, Province> provinces,
+            Map<PersonId, Person> people,
+            Map<ReligionId, Religion> religions,
+            List<RollRecord> generationRolls,
+            SortedSet<String> tags,
+            Map<String, Integer> flags,
+            Map<String, Long> counters,
+            Collection<QueuedEvent> eventQueue,
+            Map<FiredEventKey, FiredEventRecord> firedEvents,
+            Map<EventInstanceId, PendingEventChoice> pendingChoices,
+            OptionalInt nextGlobalEventTurn,
+            OptionalInt lastExtraordinaryTurn,
+            Map<Long, ConstructionProject> projects) {
         this.schemaVersion = Checks.inRange("schema_version", schemaVersion, 1, Integer.MAX_VALUE);
         this.contentHash = Checks.notBlank("content_hash", contentHash);
         this.seed = seed;
@@ -131,6 +177,7 @@ public final class WorldState {
         this.pendingChoices = new TreeMap<>(pendingChoices);
         this.nextGlobalEventTurn = Objects.requireNonNull(nextGlobalEventTurn, "nextGlobalEventTurn");
         this.lastExtraordinaryTurn = Objects.requireNonNull(lastExtraordinaryTurn, "lastExtraordinaryTurn");
+        this.projects = new TreeMap<>(projects);
         if (nextGlobalEventTurn.isPresent()) {
             Checks.inRange("next_global_event_turn", nextGlobalEventTurn.getAsInt(), 0, Integer.MAX_VALUE);
         }
@@ -166,7 +213,8 @@ public final class WorldState {
                 firedEvents,
                 pendingChoices,
                 nextGlobalEventTurn,
-                lastExtraordinaryTurn);
+                lastExtraordinaryTurn,
+                projects);
     }
 
     public int schemaVersion() {
@@ -312,6 +360,11 @@ public final class WorldState {
         this.lastExtraordinaryTurn = OptionalInt.of(turn);
     }
 
+    /** Будівельні проєкти, що тривають, за {@code seq}; змінна мапа стану (записи незмінні). */
+    public SortedMap<Long, ConstructionProject> projects() {
+        return projects;
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof WorldState that
@@ -333,7 +386,8 @@ public final class WorldState {
                 && firedEvents.equals(that.firedEvents)
                 && pendingChoices.equals(that.pendingChoices)
                 && nextGlobalEventTurn.equals(that.nextGlobalEventTurn)
-                && lastExtraordinaryTurn.equals(that.lastExtraordinaryTurn);
+                && lastExtraordinaryTurn.equals(that.lastExtraordinaryTurn)
+                && projects.equals(that.projects);
     }
 
     @Override

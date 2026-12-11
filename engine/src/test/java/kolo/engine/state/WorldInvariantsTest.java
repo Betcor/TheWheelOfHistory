@@ -2,6 +2,7 @@ package kolo.engine.state;
 
 import static kolo.engine.state.TestWorldStates.FAITH;
 import static kolo.engine.state.TestWorldStates.FIRST;
+import static kolo.engine.state.TestWorldStates.FIRST_CAPITAL;
 import static kolo.engine.state.TestWorldStates.LEADER;
 import static kolo.engine.state.TestWorldStates.SECOND;
 import static kolo.engine.state.TestWorldStates.SECOND_CAPITAL;
@@ -12,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.function.Consumer;
+import kolo.engine.content.BuildingId;
 import kolo.engine.error.InvariantViolationException;
 import org.junit.jupiter.api.Test;
 
@@ -101,6 +103,114 @@ class WorldInvariantsTest {
             state.religions().put(ReligionId.of(1), TestWorldStates.religion(ReligionId.of(1), UNCLAIMED));
             state.countries().get(FIRST).setReligion(ReligionId.of(1));
         });
+    }
+
+    @Test
+    void urbanizationAndBuildingsStayValid() {
+        assertViolation(
+                "province_urbanization",
+                state -> state.provinces().get(FIRST_CAPITAL).setUrbanization(0));
+        assertViolation(
+                "province_urbanization",
+                state -> state.provinces().get(FIRST_CAPITAL).setUrbanization(6));
+        assertViolation(
+                "province_buildings_owned",
+                state -> state.provinces().get(UNCLAIMED).buildings().add(new BuildingId("bank")));
+    }
+
+    @Test
+    void projectsAreStructurallyValid() {
+        assertThatCode(() -> {
+                    WorldState state = TestWorldStates.state();
+                    addProject(state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.BUILD, "bank", 0, 2));
+                    WorldInvariants.check(state);
+                })
+                .doesNotThrowAnyException();
+        assertViolation("project_key", state -> {
+            long seq = state.takeId();
+            state.projects().put(seq, project(seq + 100, FIRST, FIRST_CAPITAL, ProjectKind.BUILD, "bank", 0, 1));
+        });
+        assertViolation(
+                "project_country",
+                state -> addProject(
+                        state,
+                        project(state.takeId(), CountryId.of(9), FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 1)));
+        assertViolation(
+                "project_building",
+                state -> addProject(
+                        state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.BUILD, null, 0, 1)));
+        assertViolation(
+                "project_building",
+                state -> addProject(
+                        state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, "bank", 0, 1)));
+        assertViolation(
+                "project_province_owned",
+                state -> addProject(
+                        state, project(state.takeId(), FIRST, SECOND_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 1)));
+        assertViolation(
+                "project_started_turn",
+                state -> addProject(
+                        state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 1, 2)));
+        assertViolation("project_completes_turn", state -> {
+            addProject(state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 1));
+            state.setTurn(2);
+        });
+        assertViolation("project_max_urbanization", state -> {
+            state.provinces().get(FIRST_CAPITAL).setUrbanization(Province.MAX_URBANIZATION);
+            addProject(state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 1));
+        });
+        assertViolation("project_already_built", state -> {
+            state.provinces().get(FIRST_CAPITAL).buildings().add(new BuildingId("bank"));
+            addProject(state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.BUILD, "bank", 0, 1));
+        });
+        assertViolation("project_duplicate", state -> {
+            addProject(state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 1));
+            addProject(state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 2));
+        });
+        // Номер проєкту не взято з лічильника.
+        assertViolation(
+                "next_id_seq",
+                state -> addProject(state, project(50, FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 1)));
+        assertViolation(
+                "id_seq_unique",
+                state -> addProject(state, project(3, FIRST, FIRST_CAPITAL, ProjectKind.DEVELOP_CITY, null, 0, 1)));
+    }
+
+    @Test
+    void deepCopyAndEqualsCoverConstruction() {
+        WorldState state = TestWorldStates.state();
+        addProject(state, project(state.takeId(), FIRST, FIRST_CAPITAL, ProjectKind.BUILD, "bank", 0, 2));
+        state.provinces().get(FIRST_CAPITAL).buildings().add(new BuildingId("mine"));
+        WorldState copy = state.deepCopy();
+        assertThat(copy).isEqualTo(state);
+        copy.provinces().get(FIRST_CAPITAL).setUrbanization(4);
+        assertThat(copy).isNotEqualTo(state);
+        WorldState other = state.deepCopy();
+        other.provinces().get(FIRST_CAPITAL).buildings().clear();
+        assertThat(state.provinces().get(FIRST_CAPITAL).buildings()).hasSize(1);
+        assertThat(other).isNotEqualTo(state);
+        WorldState third = state.deepCopy();
+        third.projects().clear();
+        assertThat(state.projects()).hasSize(1);
+        assertThat(third).isNotEqualTo(state);
+    }
+
+    private static void addProject(WorldState state, ConstructionProject project) {
+        state.projects().put(project.seq(), project);
+    }
+
+    private static ConstructionProject project(
+            long seq, CountryId country, ProvinceId province, ProjectKind kind, String building, int start, int end) {
+        return new ConstructionProject(
+                seq,
+                country,
+                province,
+                kind,
+                building == null ? null : new BuildingId(building),
+                10,
+                start,
+                end,
+                false);
     }
 
     private static void assertViolation(String check, Consumer<WorldState> change) {
