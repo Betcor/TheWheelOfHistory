@@ -99,6 +99,20 @@ final class ConstructionTestWorlds {
         return withMap(state, map, new Province(FAR, null, null, 0, new TreeSet<>(), new TreeSet<>()));
     }
 
+    /** Той самий світ, але {@link #FAR} виходить до {@code sea_0} і досяжна морем для першої держави. */
+    static WorldState withSecondReachableUnclaimed(WorldState state) {
+        WorldState coastal = withFirstCoast(state);
+        List<MapTile> tiles = new ArrayList<>(coastal.map().tiles());
+        tiles.set(2, TestWorldStates.land(2, List.of(1, 3, 4), List.of(SeaZoneId.of(0))));
+        tiles.set(4, TestWorldStates.land(4, List.of(2), List.of(SeaZoneId.of(0))));
+        GameMap map = new GameMap(
+                coastal.map().width(),
+                coastal.map().height(),
+                tiles,
+                coastal.map().seaZones());
+        return withMap(coastal, map, new Province(FAR, null, null, 0, new TreeSet<>(), new TreeSet<>()));
+    }
+
     private static WorldState withMap(WorldState state, GameMap map, Province extra) {
         TreeMap<ProvinceId, Province> provinces = new TreeMap<>(state.provinces());
         if (extra != null) {

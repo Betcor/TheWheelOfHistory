@@ -269,7 +269,6 @@ public final class ConstructionPhase implements TurnPhase {
             int stability = Modifiers.effective(country.baseStats(), country.modifiers(), ctx.turn())
                     .stability();
             long cost = gdpCost(country.gdp(), colonization.costGdpBp(), Fixed.BP_SCALE);
-            long reserved = 0;
             List<ColonyClaim> claims = new ArrayList<>();
             for (Order order : ctx.orders().getOrDefault(country.id(), List.of())) {
                 if (!(order instanceof Order.Colonize colonize)) {
@@ -289,14 +288,15 @@ public final class ConstructionPhase implements TurnPhase {
                     reason = "low_stability";
                 } else if (claims.stream().anyMatch(claim -> claim.target().equals(target))) {
                     reason = "duplicate_order";
-                } else if (country.treasury() - reserved < cost) {
+                } else if (country.treasury() < cost) {
+                    // Без резервування: інакше спірна ціль блокує кошти на подальші накази. Але держава без
+                    // грошей навіть на одну колонію не стає претендентом і не блокує чужі накази.
                     reason = "insufficient_funds";
                 }
                 if (reason != null) {
                     orderFailed(ctx, country.id(), ORDER_COLONIZE, reason);
                     continue;
                 }
-                reserved += cost;
                 claims.add(new ColonyClaim(target, cost));
                 claimants.computeIfAbsent(target, k -> new TreeSet<>()).add(country.id());
             }
@@ -309,6 +309,10 @@ public final class ConstructionPhase implements TurnPhase {
             for (ColonyClaim claim : entry.getValue()) {
                 if (claimants.get(claim.target()).size() > 1) {
                     orderFailed(ctx, country.id(), ORDER_COLONIZE, "contested_target");
+                    continue;
+                }
+                if (country.treasury() < claim.cost()) {
+                    orderFailed(ctx, country.id(), ORDER_COLONIZE, "insufficient_funds");
                     continue;
                 }
                 if (rng == null) {

@@ -295,6 +295,80 @@ class ConstructionPhaseTest {
     }
 
     @Test
+    void twoColonizeOrdersCannotSpendTheSameFunds() {
+        WorldState state = ConstructionTestWorlds.withSecondReachableUnclaimed(ConstructionTestWorlds.state());
+        state.countries().get(FIRST).setTaxRateBp(0);
+        TurnResult probe = TurnPipeline.resolve(state, PACK);
+        long cost = ConstructionPhase.gdpCost(
+                gdpAfterEconomy(probe), PACK.buildings().colonization().costGdpBp(), 10_000);
+        long netIncome = treasury(probe, FIRST) - state.countries().get(FIRST).treasury();
+        state.countries().get(FIRST).setTreasury(cost - netIncome);
+
+        TurnResult baseline = TurnPipeline.resolve(state, PACK);
+        TurnResult result = assertReasons(
+                state, FIRST, List.of(new Order.Colonize(UNCLAIMED), new Order.Colonize(FAR)), "insufficient_funds");
+        assertThat(events(result, GameEvent.TYPE_COLONIZATION)).hasSize(1);
+        assertThat(treasury(result, FIRST)).isEqualTo(treasury(baseline, FIRST) - cost);
+    }
+
+    @Test
+    void contestedClaimDoesNotLockFundsForLaterOrders() {
+        WorldState state = ConstructionTestWorlds.withSecondReachableUnclaimed(ConstructionTestWorlds.state());
+        state.countries().get(FIRST).setTaxRateBp(0);
+        TurnResult probe = TurnPipeline.resolve(state, PACK);
+        long cost = ConstructionPhase.gdpCost(
+                gdpAfterEconomy(probe), PACK.buildings().colonization().costGdpBp(), 10_000);
+        long netIncome = treasury(probe, FIRST) - state.countries().get(FIRST).treasury();
+        state.countries().get(FIRST).setTreasury(cost - netIncome);
+
+        TurnResult baseline = TurnPipeline.resolve(state, PACK);
+        TurnResult result = TurnPipeline.resolve(
+                state,
+                PACK,
+                Map.of(
+                        FIRST, List.of(new Order.Colonize(UNCLAIMED), new Order.Colonize(FAR)),
+                        SECOND, List.of(new Order.Colonize(UNCLAIMED))));
+
+        assertThat(reasons(result)).containsExactly("contested_target", "contested_target");
+        GameEvent event = single(result, GameEvent.TYPE_COLONIZATION);
+        assertThat(event.actors()).containsExactly(FIRST);
+        assertThat(event.data()).containsEntry("province_id", FAR.value());
+        assertThat(treasury(result, FIRST)).isEqualTo(treasury(baseline, FIRST) - cost);
+    }
+
+    @Test
+    void brokeClaimantDoesNotContestAffordableClaim() {
+        WorldState state = ConstructionTestWorlds.withFirstCoast(ConstructionTestWorlds.state());
+        broke(state.countries().get(SECOND));
+        TurnResult result = TurnPipeline.resolve(
+                state,
+                PACK,
+                Map.of(
+                        FIRST, List.of(new Order.Colonize(UNCLAIMED)),
+                        SECOND, List.of(new Order.Colonize(UNCLAIMED))));
+
+        assertThat(reasons(result)).containsExactly("insufficient_funds");
+        assertThat(single(result, GameEvent.TYPE_COLONIZATION).actors()).containsExactly(FIRST);
+    }
+
+    @Test
+    void colonizationRngIsIsolatedFromOtherOrders() {
+        WorldState state = ConstructionTestWorlds.withFirstCoast(ConstructionTestWorlds.state());
+        TurnResult onlyColonize = resolve(state, FIRST, new Order.Colonize(UNCLAIMED));
+        TurnResult withInvalidBuild = TurnPipeline.resolve(
+                state,
+                PACK,
+                Map.of(FIRST, List.of(new Order.Build(SECOND_CAPITAL, MARKET), new Order.Colonize(UNCLAIMED))));
+
+        // Ідентифікатори подій зсуваються через order_failed, тож порівнюємо зміст.
+        assertThat(events(withInvalidBuild, GameEvent.TYPE_COLONIZATION).stream()
+                        .map(GameEvent::data))
+                .containsExactlyElementsOf(events(onlyColonize, GameEvent.TYPE_COLONIZATION).stream()
+                        .map(GameEvent::data)
+                        .toList());
+    }
+
+    @Test
     void projectInLostProvinceIsCancelledWithoutRefund() {
         WorldState state = ConstructionTestWorlds.state();
         state.provinces().get(UNCLAIMED).setOwner(FIRST);
