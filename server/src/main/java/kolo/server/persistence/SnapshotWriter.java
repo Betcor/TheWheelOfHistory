@@ -15,6 +15,7 @@ import java.util.OptionalInt;
 import kolo.engine.modifier.Modifier;
 import kolo.engine.modifier.ModifierTarget;
 import kolo.engine.state.BudgetAllocation;
+import kolo.engine.state.ConstructionProject;
 import kolo.engine.state.Country;
 import kolo.engine.state.CountryOrigin;
 import kolo.engine.state.EventTarget;
@@ -137,6 +138,11 @@ final class SnapshotWriter {
             json.writeEndArray();
             optionalInt(json, "next_global_event_turn", state.nextGlobalEventTurn());
             optionalInt(json, "last_extraordinary_turn", state.lastExtraordinaryTurn());
+            json.writeArrayFieldStart("projects");
+            for (ConstructionProject project : state.projects().values()) {
+                project(json, project);
+            }
+            json.writeEndArray();
             json.writeEndObject();
         });
     }
@@ -314,6 +320,25 @@ final class SnapshotWriter {
         strings(json, "tags", province.tags());
         intMap(json, "flags", province.flags());
         longMap(json, "counters", province.counters());
+        json.writeNumberField("urbanization", province.urbanization());
+        strings(
+                json,
+                "buildings",
+                province.buildings().stream().map(id -> id.value()).toList());
+        json.writeEndObject();
+    }
+
+    private static void project(JsonGenerator json, ConstructionProject project) throws IOException {
+        json.writeStartObject();
+        json.writeNumberField("seq", project.seq());
+        json.writeStringField("country", project.country().value());
+        json.writeStringField("province", project.province().value());
+        json.writeStringField("kind", key(project.kind()));
+        optionalString(json, "building", project.buildingId().map(id -> id.value()));
+        json.writeNumberField("cost", project.cost());
+        json.writeNumberField("started_turn", project.startedTurn());
+        json.writeNumberField("completes_turn", project.completesTurn());
+        json.writeBooleanField("delayed", project.delayed());
         json.writeEndObject();
     }
 

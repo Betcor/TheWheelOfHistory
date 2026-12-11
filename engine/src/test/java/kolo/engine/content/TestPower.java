@@ -74,6 +74,64 @@ public final class TestPower {
                                     95,
                                     600))));
 
+    /** Будівлі тестових пакетів: дві будівлі без прив'язки до ідеологій пакета, малі ефекти. */
+    public static final BuildingsDef BUILDINGS = new BuildingsDef(
+            new BuildingsDef.Urbanization(
+                    List.of(100, 300, 800, 2000),
+                    3,
+                    2,
+                    List.of(
+                            new BuildingsDef.Develop(100, 2),
+                            new BuildingsDef.Develop(200, 3),
+                            new BuildingsDef.Develop(400, 4),
+                            new BuildingsDef.Develop(800, 5)),
+                    new BuildingsDef.Effects(5, 1, 0, 2)),
+            List.of(
+                    new BuildingsDef.BuildingDef(
+                            new BuildingId("market"),
+                            "economy",
+                            100,
+                            1,
+                            BuildingsDef.Requirement.NONE,
+                            new TreeMap<>(),
+                            new BuildingsDef.Effects(5, 0, 0, 0)),
+                    new BuildingsDef.BuildingDef(
+                            new BuildingId("mine"),
+                            "industry",
+                            200,
+                            2,
+                            BuildingsDef.Requirement.DEPOSIT,
+                            new TreeMap<>(),
+                            new BuildingsDef.Effects(10, 0, 0, 0)),
+                    new BuildingsDef.BuildingDef(
+                            new BuildingId("trade_port"),
+                            "economy",
+                            150,
+                            3,
+                            BuildingsDef.Requirement.COAST,
+                            new TreeMap<>(),
+                            new BuildingsDef.Effects(5, 0, 0, 0))),
+            new BuildingsDef.ConstructionWheelDef(
+                    List.of(
+                            new BuildingsDef.Sector("failure", 800, OutcomeTier.CRIT_FAIL, 5),
+                            new BuildingsDef.Sector("overrun", 1200, OutcomeTier.FAIL, 25),
+                            new BuildingsDef.Sector("delay", 2000, OutcomeTier.PARTIAL, 50),
+                            new BuildingsDef.Sector("success", 6000, OutcomeTier.SUCCESS, 80)),
+                    3000,
+                    new BuildingsDef.ConstructionAdvantage(50, 4, 5, 1500, 5)),
+            new BuildingsDef.ColonizationDef(
+                    150,
+                    40,
+                    List.of(
+                            new BuildingsDef.Sector("scandal", 1000, OutcomeTier.CRIT_FAIL, 5),
+                            new BuildingsDef.Sector("resistance", 2500, OutcomeTier.FAIL, 25),
+                            new BuildingsDef.Sector("failure", 1500, OutcomeTier.FAIL, 40),
+                            new BuildingsDef.Sector("success", 5000, OutcomeTier.SUCCESS, 80)),
+                    5,
+                    5,
+                    5,
+                    new BuildingsDef.ColonizationAdvantage(50, 4)));
+
     private TestPower() {}
 
     /** Баланс тестового пакета з цим бюджетом: коридори гравців 50..200, NPC 25..400 % медіани. */

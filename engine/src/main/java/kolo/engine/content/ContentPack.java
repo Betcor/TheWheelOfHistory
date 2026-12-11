@@ -52,6 +52,7 @@ public final class ContentPack {
     private final MapContent map;
     private final BalanceDef balance;
     private final EconomyDef economy;
+    private final BuildingsDef buildings;
     private final EventContent events;
 
     /** Конструктор без подій ({@link EventContent#EMPTY}) — зручно для фікстур генерації. */
@@ -75,7 +76,8 @@ public final class ContentPack {
             ReligionContent religions,
             MapContent map,
             BalanceDef balance,
-            EconomyDef economy) {
+            EconomyDef economy,
+            BuildingsDef buildings) {
         this(
                 hash,
                 ideologies,
@@ -97,6 +99,7 @@ public final class ContentPack {
                 map,
                 balance,
                 economy,
+                buildings,
                 EventContent.EMPTY);
     }
 
@@ -124,6 +127,7 @@ public final class ContentPack {
      *     держави; мітки релігій — джерело міток передісторії й типів постатей
      * @param map контент карти: шаблони, сітка, материки; найменший світ балансу вміщує мінімум провінцій кожного
      *     материка будь-якого шаблону, а сітка найбільшого — не більше {@link MapGridDef#MAX_CELLS} комірок
+     * @param buildings урбанізація, будівлі (ідеології їхньої вартості відомі), колеса будівництва й колонізації
      * @param events події, колеса наслідків і шаблони держав ({@code events/**}, {@code templates/countries/**})
      * @throws ValidationException якщо якась колекція порожня, id повторюється (зокрема id підкласифікацій різних
      *     ідеологій), бракує визначення галузі, рівня, статусу чи типу постаті, рівні ВВП, ІЛР, розміру армії
@@ -155,6 +159,7 @@ public final class ContentPack {
             MapContent map,
             BalanceDef balance,
             EconomyDef economy,
+            BuildingsDef buildings,
             EventContent events) {
         this.hash = Checks.notBlank("content.hash", hash);
 
@@ -347,6 +352,14 @@ public final class ContentPack {
         checkMapFitsWorld(map, balance.world());
         checkPlacementFitsWorld(map, balance.world());
         this.economy = Objects.requireNonNull(economy, "economy");
+        this.buildings = Objects.requireNonNull(buildings, "buildings");
+        for (BuildingsDef.BuildingDef building : buildings.buildings()) {
+            for (IdeologyId ideology : building.ideologyCostBp().keySet()) {
+                if (!ideologyMap.containsKey(ideology)) {
+                    throw unknown("buildings." + building.id() + ".ideology_cost_bp", ideology);
+                }
+            }
+        }
 
         this.events = Objects.requireNonNull(events, "events");
         validateEvents(this.events, ideologyMap, owners, religions, names, known);
@@ -659,6 +672,11 @@ public final class ContentPack {
     /** Економіка: бюджет, податки, динаміка ВВП/стабільності/ІЛР/науки й колесо економічного циклу. */
     public EconomyDef economy() {
         return economy;
+    }
+
+    /** Урбанізація, будівлі, колесо будівництва й колонізація. */
+    public BuildingsDef buildings() {
+        return buildings;
     }
 
     /** Події, колеса наслідків і шаблони держав ({@code events/**}, {@code templates/countries/**}). */

@@ -2667,6 +2667,62 @@ class ContentLoaderTest {
                         "boom"));
     }
 
+    @Test
+    void loadsBuildingsAndRejectsInvalidBuildingsYaml() {
+        ContentPack pack = ContentLoader.load(Files.valid().source());
+        assertThat(pack.buildings().buildings()).hasSize(2);
+        assertThat(pack.buildings().urbanization().thresholdsK()).containsExactly(100, 300, 800, 2000);
+        assertThat(pack.buildings().constructionWheel().overrunBp()).isEqualTo(3000);
+        assertThat(pack.buildings().colonization().sectors()).hasSize(4);
+
+        assertContentError(
+                Files.valid().without(ContentLoader.BUILDINGS).source(),
+                ErrorCode.CONTENT_FILE_MISSING,
+                Map.of("file", ContentLoader.BUILDINGS));
+
+        assertContentError(
+                Files.valid()
+                        .with(ContentLoader.BUILDINGS, Files.BUILDINGS.replace("requires: deposit", "requires: sea"))
+                        .source(),
+                ErrorCode.INVALID_CONTENT,
+                Map.of(
+                        "file",
+                        ContentLoader.BUILDINGS,
+                        "location",
+                        "buildings[1]",
+                        "cause",
+                        "unknown_reference",
+                        "field",
+                        "requires",
+                        "value",
+                        "sea"));
+
+        assertContentError(
+                Files.valid()
+                        .with(ContentLoader.BUILDINGS, Files.BUILDINGS.replace("id: mine", "id: market"))
+                        .source(),
+                ErrorCode.INVALID_CONTENT,
+                Map.of(
+                        "file",
+                        ContentLoader.BUILDINGS,
+                        "location",
+                        "buildings[1]",
+                        "cause",
+                        "duplicate_id",
+                        "field",
+                        "id"));
+
+        // Ідеологія вартості без визначення в ideologies.yaml — помилка збірки пакета.
+        assertContentError(
+                Files.valid()
+                        .with(
+                                ContentLoader.BUILDINGS,
+                                Files.BUILDINGS.replace("totalitarianism: 8000", "socialism: 8000"))
+                        .source(),
+                ErrorCode.INVALID_CONTENT,
+                Map.of("cause", "unknown_reference", "field", "buildings.mine.ideology_cost_bp"));
+    }
+
     private static void assertMapError(String map, Map<String, ?> expected) {
         assertThat(map).isNotEqualTo(Files.MAP);
         assertContentError(

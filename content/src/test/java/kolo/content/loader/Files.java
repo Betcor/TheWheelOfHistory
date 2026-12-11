@@ -676,6 +676,60 @@ final class Files {
                 - { trend: boom, name: Бум, description: Піднесення., weight: 1000, tier: crit_success, quality: 95, gdp_growth_bp: 600 }
             """;
 
+    static final String BUILDINGS = """
+            urbanization:
+              thresholds_k: [100, 300, 800, 2000]
+              capital_min: 3
+              slots_per_level: 2
+              develop:
+                - { cost_gdp_bp: 100, years: 2 }
+                - { cost_gdp_bp: 200, years: 3 }
+                - { cost_gdp_bp: 400, years: 4 }
+                - { cost_gdp_bp: 800, years: 5 }
+              effects_per_level: { gdp_growth_bp: 5, science: 1, stability: 0, hdi_hundredths: 2 }
+            buildings:
+              - id: market
+                category: economy
+                cost_gdp_bp: 50
+                years: 1
+                requires: none
+                effects: { gdp_growth_bp: 3, science: 0, stability: 0, hdi_hundredths: 0 }
+              - id: mine
+                category: industry
+                cost_gdp_bp: 120
+                years: 2
+                requires: deposit
+                ideology_cost_bp: { totalitarianism: 8000 }
+                effects: { gdp_growth_bp: 5, science: 0, stability: 0, hdi_hundredths: 0 }
+            construction_wheel:
+              sectors:
+                - { id: failure, weight: 800, tier: crit_fail, quality: 5 }
+                - { id: overrun, weight: 1200, tier: fail, quality: 25 }
+                - { id: delay, weight: 2000, tier: partial, quality: 50 }
+                - { id: success, weight: 6000, tier: success, quality: 80 }
+              overrun_bp: 3000
+              advantage:
+                stability_neutral: 50
+                stability_per_10: 4
+                urbanization_per_level: 5
+                infrastructure_baseline_bp: 1500
+                infrastructure_per_1000: 5
+            colonization:
+              cost_gdp_bp: 150
+              min_stability: 40
+              sectors:
+                - { id: scandal, weight: 1000, tier: crit_fail, quality: 5 }
+                - { id: resistance, weight: 2500, tier: fail, quality: 25 }
+                - { id: failure, weight: 1500, tier: fail, quality: 40 }
+                - { id: success, weight: 5000, tier: success, quality: 80 }
+              resistance_stability: 5
+              scandal_influence: 5
+              scandal_legitimacy: 5
+              advantage:
+                stability_neutral: 50
+                stability_per_10: 4
+            """;
+
     private final TreeMap<String, String> files = new TreeMap<>();
 
     private Files() {
@@ -695,6 +749,7 @@ final class Files {
         files.put(ContentLoader.MAP, MAP);
         files.put(ContentLoader.BALANCE, BALANCE);
         files.put(ContentLoader.ECONOMY, ECONOMY);
+        files.put(ContentLoader.BUILDINGS, BUILDINGS);
     }
 
     static Files valid() {

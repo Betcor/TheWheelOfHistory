@@ -1,5 +1,6 @@
 package kolo.engine.system.economy;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
@@ -72,8 +73,20 @@ public final class EconomyPhase implements TurnPhase {
             }
 
             long totalPopK = populations.getOrDefault(country.id(), 0L);
-            applyAnnualCalculation(country, eco, totalPopK, ctx);
+            DevelopmentEffects effects = DevelopmentEffects.of(
+                    ownedProvinces(draft, country.id()), ctx.content().buildings());
+            applyAnnualCalculation(country, eco, totalPopK, effects, ctx);
         }
+    }
+
+    private static List<Province> ownedProvinces(WorldState state, CountryId owner) {
+        List<Province> owned = new ArrayList<>();
+        for (Province province : state.provinces().values()) {
+            if (province.owner().isPresent() && province.owner().get().equals(owner)) {
+                owned.add(province);
+            }
+        }
+        return owned;
     }
 
     private static TreeMap<CountryId, Long> populationByCountry(WorldState state) {
@@ -187,7 +200,7 @@ public final class EconomyPhase implements TurnPhase {
     }
 
     private static void applyAnnualCalculation(
-            Country country, EconomyDef eco, long totalPopulationK, TurnContext ctx) {
+            Country country, EconomyDef eco, long totalPopulationK, DevelopmentEffects effects, TurnContext ctx) {
         CountryStats effective = Modifiers.effective(country.baseStats(), country.modifiers(), ctx.turn());
 
         int efficiencyBp = EconomyCalculator.taxEfficiencyBp(eco.tax(), effective.stability());
@@ -198,17 +211,24 @@ public final class EconomyPhase implements TurnPhase {
 
         int devEconomy = country.startDevelopment().getOrDefault(TechBranch.ECONOMY, 0);
         int growthBp = EconomyCalculator.gdpGrowthBp(
-                eco, country.economicTrend(), country.budget(), country.taxRateBp(), devEconomy, effective.hdi());
+                eco,
+                country.economicTrend(),
+                country.budget(),
+                country.taxRateBp(),
+                devEconomy,
+                effective.hdi(),
+                effects);
         long nextGdp = EconomyCalculator.nextGdp(country.gdp(), growthBp);
         country.setGdp(nextGdp);
         country.setGdpPerCapita(EconomyCalculator.gdpPerCapita(nextGdp, totalPopulationK));
 
-        int targetStability = EconomyCalculator.targetStability(eco, effective, country.budget(), country.taxRateBp());
+        int targetStability =
+                EconomyCalculator.targetStability(eco, effective, country.budget(), country.taxRateBp(), effects);
         int nextStability = EconomyCalculator.nextStability(
                 country.stability(), targetStability, eco.stability().pullStepBp());
         country.setStability(nextStability);
 
-        int hdiDelta = EconomyCalculator.hdiDeltaHundredths(eco, effective, country.budget());
+        int hdiDelta = EconomyCalculator.hdiDeltaHundredths(eco, effective, country.budget(), effects);
         EconomyCalculator.HdiUpdate hdiUpdate =
                 EconomyCalculator.nextHdi(country.hdi(), country.hdiProgress(), hdiDelta);
         country.setHdi(hdiUpdate.hdi());
@@ -216,7 +236,7 @@ public final class EconomyPhase implements TurnPhase {
 
         int devScience = country.startDevelopment().getOrDefault(TechBranch.ENERGY_SCIENCE, 0);
         int nextScience = EconomyCalculator.nextScience(
-                eco.science(), effective.hdi(), country.budget().scienceBp(), devScience);
+                eco.science(), effective.hdi(), country.budget().scienceBp(), devScience, effects);
         country.setScience(nextScience);
 
         TreeMap<String, String> data = new TreeMap<>();

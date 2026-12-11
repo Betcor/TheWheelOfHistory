@@ -1,10 +1,12 @@
 package kolo.engine.order;
 
 import java.util.Objects;
+import kolo.engine.content.BuildingId;
 import kolo.engine.content.event.EventChoiceId;
 import kolo.engine.error.Checks;
 import kolo.engine.state.BudgetAllocation;
 import kolo.engine.state.EventInstanceId;
+import kolo.engine.state.ProvinceId;
 import kolo.engine.util.Fixed;
 
 /**
@@ -13,7 +15,13 @@ import kolo.engine.util.Fixed;
  * <p>Недійсний наказ під час {@link kolo.engine.turn.TurnPipeline#resolve} не кидає винятку, а породжує подію
  * {@link kolo.engine.turn.GameEvent#TYPE_ORDER_FAILED}.
  */
-public sealed interface Order permits Order.EventChoice, Order.SetBudget, Order.EconomicReform {
+public sealed interface Order
+        permits Order.EventChoice,
+                Order.SetBudget,
+                Order.EconomicReform,
+                Order.Build,
+                Order.DevelopCity,
+                Order.Colonize {
 
     /**
      * Вибір варіанта в події минулого року (GD §26.4, ADR 0018).
@@ -53,6 +61,41 @@ public sealed interface Order permits Order.EventChoice, Order.SetBudget, Order.
     record EconomicReform(int level) implements Order {
         public EconomicReform {
             Checks.inRange("order.economic_reform.level", level, 1, Integer.MAX_VALUE);
+        }
+    }
+
+    /**
+     * Будівництво будівлі у власній провінції (GD §8.1). Умови перевіряє фаза будівництва.
+     *
+     * @param province провінція
+     * @param building будівля з контенту
+     */
+    record Build(ProvinceId province, BuildingId building) implements Order {
+        public Build {
+            Objects.requireNonNull(province, "province");
+            Objects.requireNonNull(building, "building");
+        }
+    }
+
+    /**
+     * Розвиток міста у власній провінції на один рівень урбанізації (GD §8.2).
+     *
+     * @param province провінція
+     */
+    record DevelopCity(ProvinceId province) implements Order {
+        public DevelopCity {
+            Objects.requireNonNull(province, "province");
+        }
+    }
+
+    /**
+     * Колонізація нічийної провінції поруч із власною (GD §8.4).
+     *
+     * @param province нічийна провінція
+     */
+    record Colonize(ProvinceId province) implements Order {
+        public Colonize {
+            Objects.requireNonNull(province, "province");
         }
     }
 }

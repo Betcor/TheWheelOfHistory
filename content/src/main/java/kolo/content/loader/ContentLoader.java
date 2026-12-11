@@ -34,6 +34,8 @@ import kolo.engine.content.BackstoryFragmentDef;
 import kolo.engine.content.BackstoryFragmentId;
 import kolo.engine.content.BackstoryText;
 import kolo.engine.content.BalanceDef;
+import kolo.engine.content.BuildingId;
+import kolo.engine.content.BuildingsDef;
 import kolo.engine.content.ClimateDef;
 import kolo.engine.content.ClimateMoistureDef;
 import kolo.engine.content.ClimateTemperatureDef;
@@ -180,6 +182,7 @@ public final class ContentLoader {
     public static final String MAP = "map.yaml";
     public static final String BALANCE = "balance.yaml";
     public static final String ECONOMY = "economy.yaml";
+    public static final String BUILDINGS = "buildings.yaml";
     public static final String EVENTS_DIR = "events";
     public static final String COUNTRY_TEMPLATES_DIR = "templates/countries";
 
@@ -200,7 +203,8 @@ public final class ContentLoader {
             RELIGIONS,
             MAP,
             BALANCE,
-            ECONOMY);
+            ECONOMY,
+            BUILDINGS);
 
     static final YAMLMapper MAPPER = createMapper();
 
@@ -254,6 +258,7 @@ public final class ContentLoader {
                 knownTags(backstory, map, streaks, religions, ideologies, levels, nuclear, gdp, hdi, army, training));
         BalanceDef balance = balance(parse(files, BALANCE, ContentYaml.BalanceFile.class));
         EconomyDef economy = economy(parse(files, ECONOMY, ContentYaml.EconomyFile.class));
+        BuildingsDef buildings = buildings(parse(files, BUILDINGS, ContentYaml.BuildingsFile.class));
         EventContent events = loadEvents(source, files);
 
         // Повтори, пропуски й порожні колекції вже відловлено по файлах, з місцем помилки; тут — лише збирання.
@@ -282,6 +287,7 @@ public final class ContentLoader {
                         map,
                         balance,
                         economy,
+                        buildings,
                         events));
     }
 
@@ -2075,6 +2081,113 @@ public final class ContentLoader {
                 ECONOMY,
                 "",
                 () -> new EconomyDef(initial, defaultBudget, tax, gdpGrowth, stability, hdi, science, cycle));
+    }
+
+    private static BuildingsDef buildings(ContentYaml.BuildingsFile file) {
+        BuildingsDef.Urbanization urbanization = at(BUILDINGS, "urbanization", () -> {
+            ContentYaml.BuildingsUrbanization y = file.urbanization();
+            if (y == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "urbanization"));
+            }
+            List<Integer> thresholds = new ArrayList<>();
+            for (Integer threshold : y.thresholdsK()) {
+                thresholds.add(required("thresholds_k", threshold));
+            }
+            List<BuildingsDef.Develop> develop = list(
+                    BUILDINGS,
+                    "urbanization.develop",
+                    y.develop(),
+                    (location, d) -> at(
+                            BUILDINGS,
+                            location,
+                            () -> new BuildingsDef.Develop(
+                                    required("cost_gdp_bp", d.costGdpBp()), required("years", d.years()))));
+            return new BuildingsDef.Urbanization(
+                    thresholds,
+                    required("capital_min", y.capitalMin()),
+                    required("slots_per_level", y.slotsPerLevel()),
+                    develop,
+                    buildingEffects(y.effectsPerLevel()));
+        });
+        TreeSet<BuildingId> seen = new TreeSet<>();
+        List<BuildingsDef.BuildingDef> buildings = list(
+                BUILDINGS,
+                "buildings",
+                nonEmpty(BUILDINGS, "buildings", file.buildings()),
+                (location, b) -> at(BUILDINGS, location, () -> {
+                    BuildingId id = unique(seen, new BuildingId(b.id()));
+                    BuildingsDef.Requirement requires = ContentKeys.parse(
+                            "requires", BuildingsDef.Requirement.values(), BuildingsDef.Requirement::key, b.requires());
+                    TreeMap<IdeologyId, Integer> ideologyCost = new TreeMap<>();
+                    b.ideologyCostBp()
+                            .forEach((ideology, bp) ->
+                                    ideologyCost.put(new IdeologyId(ideology), required("ideology_cost_bp", bp)));
+                    return new BuildingsDef.BuildingDef(
+                            id,
+                            b.category(),
+                            required("cost_gdp_bp", b.costGdpBp()),
+                            required("years", b.years()),
+                            requires,
+                            ideologyCost,
+                            buildingEffects(b.effects()));
+                }));
+        BuildingsDef.ConstructionWheelDef constructionWheel = at(BUILDINGS, "construction_wheel", () -> {
+            ContentYaml.BuildingsConstructionWheel y = file.constructionWheel();
+            if (y == null || y.advantage() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "construction_wheel"));
+            }
+            ContentYaml.BuildingsConstructionAdvantage a = y.advantage();
+            return new BuildingsDef.ConstructionWheelDef(
+                    buildingSectors("construction_wheel.sectors", y.sectors()),
+                    required("overrun_bp", y.overrunBp()),
+                    new BuildingsDef.ConstructionAdvantage(
+                            required("stability_neutral", a.stabilityNeutral()),
+                            required("stability_per_10", a.stabilityPer10()),
+                            required("urbanization_per_level", a.urbanizationPerLevel()),
+                            required("infrastructure_baseline_bp", a.infrastructureBaselineBp()),
+                            required("infrastructure_per_1000", a.infrastructurePer1000())));
+        });
+        BuildingsDef.ColonizationDef colonization = at(BUILDINGS, "colonization", () -> {
+            ContentYaml.BuildingsColonization y = file.colonization();
+            if (y == null || y.advantage() == null) {
+                throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "colonization"));
+            }
+            return new BuildingsDef.ColonizationDef(
+                    required("cost_gdp_bp", y.costGdpBp()),
+                    required("min_stability", y.minStability()),
+                    buildingSectors("colonization.sectors", y.sectors()),
+                    required("resistance_stability", y.resistanceStability()),
+                    required("scandal_influence", y.scandalInfluence()),
+                    required("scandal_legitimacy", y.scandalLegitimacy()),
+                    new BuildingsDef.ColonizationAdvantage(
+                            required("stability_neutral", y.advantage().stabilityNeutral()),
+                            required("stability_per_10", y.advantage().stabilityPer10())));
+        });
+        return at(BUILDINGS, "", () -> new BuildingsDef(urbanization, buildings, constructionWheel, colonization));
+    }
+
+    private static BuildingsDef.Effects buildingEffects(ContentYaml.BuildingsEffects y) {
+        if (y == null) {
+            throw new ValidationException(ErrorCode.BLANK_VALUE, ErrorDetails.of("field", "effects"));
+        }
+        return new BuildingsDef.Effects(
+                required("gdp_growth_bp", y.gdpGrowthBp()),
+                required("science", y.science()),
+                required("stability", y.stability()),
+                required("hdi_hundredths", y.hdiHundredths()));
+    }
+
+    private static List<BuildingsDef.Sector> buildingSectors(String field, List<ContentYaml.BuildingsSector> sectors) {
+        return list(
+                BUILDINGS,
+                field,
+                nonEmpty(BUILDINGS, field, sectors),
+                (location, s) -> at(BUILDINGS, location, () -> {
+                    OutcomeTier tier = ContentKeys.parse(
+                            "tier", OutcomeTier.values(), t -> t.name().toLowerCase(Locale.ROOT), s.tier());
+                    return new BuildingsDef.Sector(
+                            s.id(), required("weight", s.weight()), tier, required("quality", s.quality()));
+                }));
     }
 
     private static MedianRange median(ContentYaml.MedianRange range) {

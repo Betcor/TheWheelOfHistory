@@ -9,6 +9,7 @@ import kolo.engine.order.Order;
 import kolo.engine.state.CountryId;
 import kolo.engine.state.WorldInvariants;
 import kolo.engine.state.WorldState;
+import kolo.engine.system.construction.ConstructionPhase;
 import kolo.engine.system.economy.EconomyPhase;
 import kolo.engine.system.event.EventChoicesPhase;
 import kolo.engine.system.event.EventsPhase;
@@ -19,8 +20,12 @@ import kolo.engine.system.event.EventsPhase;
  */
 public final class TurnPipeline {
 
-    private static final List<TurnPhase> PHASES =
-            List.of(new EventChoicesPhase(), new EconomyPhase(), new EventsPhase(), new RecomputePhase());
+    private static final List<TurnPhase> PHASES = List.of(
+            new EventChoicesPhase(),
+            new EconomyPhase(),
+            new ConstructionPhase(),
+            new EventsPhase(),
+            new RecomputePhase());
 
     private TurnPipeline() {}
 

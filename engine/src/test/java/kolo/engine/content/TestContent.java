@@ -317,6 +317,7 @@ final class TestContent {
                 TestReligions.content(),
                 TestMaps.CONTENT,
                 balance(),
-                TestPower.ECONOMY);
+                TestPower.ECONOMY,
+                TestPower.BUILDINGS);
     }
 }

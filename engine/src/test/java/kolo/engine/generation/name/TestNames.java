@@ -299,7 +299,8 @@ public final class TestNames {
                 religions,
                 map,
                 balance(nameCandidates, religionBalance, world, resourceBalance),
-                TestPower.ECONOMY);
+                TestPower.ECONOMY,
+                TestPower.BUILDINGS);
     }
 
     private static BalanceDef balance(

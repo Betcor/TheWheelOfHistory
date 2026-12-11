@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import kolo.engine.content.BuildingsDef;
 import kolo.engine.content.ContentPack;
 import kolo.engine.content.EconomyDef;
 import kolo.engine.content.ResourceId;
@@ -74,6 +75,9 @@ public final class WorldStates {
         }
 
         TreeMap<ProvinceId, Province> provinces = provinces(map, world, countryIds);
+        for (Province province : provinces.values()) {
+            province.setUrbanization(initialUrbanization(content.buildings().urbanization(), province, false));
+        }
         TreeMap<CountryId, Country> countries = new TreeMap<>();
         TreeMap<PersonId, Person> people = new TreeMap<>();
         for (int n = 0; n < world.countries().size(); n++) {
@@ -95,6 +99,9 @@ public final class WorldStates {
                                 person.bornTurn(),
                                 true));
             }
+            Province capitalProvince = provinces.get(capital(start));
+            capitalProvince.setUrbanization(
+                    initialUrbanization(content.buildings().urbanization(), capitalProvince, true));
             ControlType control = n < map.size().players() ? ControlType.PLAYER : ControlType.NPC;
             long totalPopulationK = totalPopulationK(provinces, id);
             countries.put(
@@ -218,6 +225,23 @@ public final class WorldStates {
                             new TreeSet<>()));
         }
         return provinces;
+    }
+
+    /**
+     * Початковий рівень урбанізації (B2): 1 + кількість порогів населення, яких досягнуто; столиця — не нижче
+     * {@code capital_min}; нічийна земля — 1.
+     */
+    public static int initialUrbanization(BuildingsDef.Urbanization urbanization, Province province, boolean capital) {
+        if (province.owner().isEmpty()) {
+            return Province.MIN_URBANIZATION;
+        }
+        int level = Province.MIN_URBANIZATION;
+        for (int threshold : urbanization.thresholdsK()) {
+            if (province.populationK() >= threshold) {
+                level++;
+            }
+        }
+        return capital ? Math.max(level, urbanization.capitalMin()) : level;
     }
 
     /** Найлюдніша провінція; при рівності — з найменшим номером комірки. */

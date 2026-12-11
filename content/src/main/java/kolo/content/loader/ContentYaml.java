@@ -1015,6 +1015,84 @@ final class ContentYaml {
             Integer quality,
             @JsonProperty("gdp_growth_bp") Integer gdpGrowthBp) {}
 
+    record BuildingsFile(
+            BuildingsUrbanization urbanization,
+            List<BuildingsBuilding> buildings,
+            @JsonProperty("construction_wheel") BuildingsConstructionWheel constructionWheel,
+            BuildingsColonization colonization) {
+        BuildingsFile {
+            buildings = orEmpty(buildings);
+        }
+    }
+
+    record BuildingsUrbanization(
+            @JsonProperty("thresholds_k") List<Integer> thresholdsK,
+            @JsonProperty("capital_min") Integer capitalMin,
+            @JsonProperty("slots_per_level") Integer slotsPerLevel,
+            List<BuildingsDevelop> develop,
+            @JsonProperty("effects_per_level") BuildingsEffects effectsPerLevel) {
+        BuildingsUrbanization {
+            thresholdsK = orEmpty(thresholdsK);
+            develop = orEmpty(develop);
+        }
+    }
+
+    record BuildingsDevelop(@JsonProperty("cost_gdp_bp") Integer costGdpBp, Integer years) {}
+
+    record BuildingsEffects(
+            @JsonProperty("gdp_growth_bp") Integer gdpGrowthBp,
+            Integer science,
+            Integer stability,
+            @JsonProperty("hdi_hundredths") Integer hdiHundredths) {}
+
+    record BuildingsBuilding(
+            String id,
+            String category,
+            @JsonProperty("cost_gdp_bp") Integer costGdpBp,
+            Integer years,
+            String requires,
+            @JsonProperty("ideology_cost_bp") Map<String, Integer> ideologyCostBp,
+            BuildingsEffects effects) {
+        BuildingsBuilding {
+            ideologyCostBp = ideologyCostBp == null ? Map.of() : ideologyCostBp;
+        }
+    }
+
+    record BuildingsSector(String id, Integer weight, String tier, Integer quality) {}
+
+    record BuildingsConstructionWheel(
+            List<BuildingsSector> sectors,
+            @JsonProperty("overrun_bp") Integer overrunBp,
+            BuildingsConstructionAdvantage advantage) {
+        BuildingsConstructionWheel {
+            sectors = orEmpty(sectors);
+        }
+    }
+
+    record BuildingsConstructionAdvantage(
+            @JsonProperty("stability_neutral") Integer stabilityNeutral,
+            @JsonProperty("stability_per_10") Integer stabilityPer10,
+            @JsonProperty("urbanization_per_level") Integer urbanizationPerLevel,
+            @JsonProperty("infrastructure_baseline_bp") Integer infrastructureBaselineBp,
+            @JsonProperty("infrastructure_per_1000") Integer infrastructurePer1000) {}
+
+    record BuildingsColonization(
+            @JsonProperty("cost_gdp_bp") Integer costGdpBp,
+            @JsonProperty("min_stability") Integer minStability,
+            List<BuildingsSector> sectors,
+            @JsonProperty("resistance_stability") Integer resistanceStability,
+            @JsonProperty("scandal_influence") Integer scandalInfluence,
+            @JsonProperty("scandal_legitimacy") Integer scandalLegitimacy,
+            BuildingsColonizationAdvantage advantage) {
+        BuildingsColonization {
+            sectors = orEmpty(sectors);
+        }
+    }
+
+    record BuildingsColonizationAdvantage(
+            @JsonProperty("stability_neutral") Integer stabilityNeutral,
+            @JsonProperty("stability_per_10") Integer stabilityPer10) {}
+
     // Не List.copyOf: null-елементи мають дійти до перевірки й стати помилкою з місцем у файлі, а не NPE.
     private static <T> List<T> orEmpty(List<T> list) {
         return list == null ? List.of() : list;

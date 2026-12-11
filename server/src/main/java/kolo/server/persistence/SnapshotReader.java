@@ -20,6 +20,8 @@ import kolo.engine.content.AreaLevelId;
 import kolo.engine.content.ArmySizeId;
 import kolo.engine.content.AspectId;
 import kolo.engine.content.BackstoryFragmentId;
+import kolo.engine.content.BuildingId;
+import kolo.engine.content.BuildingsDef;
 import kolo.engine.content.DogmaId;
 import kolo.engine.content.FaithFormId;
 import kolo.engine.content.GdpLevelId;
@@ -40,6 +42,7 @@ import kolo.engine.error.ErrorCode;
 import kolo.engine.error.ErrorDetails;
 import kolo.engine.error.SaveFileException;
 import kolo.engine.error.SaveVersionException;
+import kolo.engine.generation.world.WorldStates;
 import kolo.engine.modifier.Modifier;
 import kolo.engine.modifier.ModifierSource;
 import kolo.engine.modifier.ModifierTarget;
@@ -47,6 +50,7 @@ import kolo.engine.modifier.SourceKind;
 import kolo.engine.state.BudgetAllocation;
 import kolo.engine.state.CellKind;
 import kolo.engine.state.Climate;
+import kolo.engine.state.ConstructionProject;
 import kolo.engine.state.ControlType;
 import kolo.engine.state.Country;
 import kolo.engine.state.CountryEconomy;
@@ -70,6 +74,7 @@ import kolo.engine.state.Person;
 import kolo.engine.state.PersonId;
 import kolo.engine.state.PersonKind;
 import kolo.engine.state.PowerCorridor;
+import kolo.engine.state.ProjectKind;
 import kolo.engine.state.Province;
 import kolo.engine.state.ProvinceId;
 import kolo.engine.state.QueuedEvent;
@@ -101,6 +106,15 @@ final class SnapshotReader {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    /**
+     * Пороги населення (тис.) для рівнів урбанізації 2..5 при міграції снапшотів v1–v3 → v4. Мають збігатися з
+     * {@code buildings.yaml} (перевіряє {@code StateSnapshotTest}): міграція не має доступу до контенту.
+     */
+    static final List<Integer> DEFAULT_THRESHOLDS_K = List.of(100, 300, 800, 2000);
+
+    /** Мінімальний рівень урбанізації столиці при міграції; див. {@link #DEFAULT_THRESHOLDS_K}. */
+    static final int DEFAULT_CAPITAL_MIN = 3;
 
     private SnapshotReader() {}
 
@@ -218,12 +232,16 @@ final class SnapshotReader {
         long nextIdSeq = root.field("next_id_seq").longValue();
         boolean v2 = schemaVersion >= 2;
         boolean v3 = schemaVersion >= 3;
+        boolean v4 = schemaVersion >= 4;
         TreeMap<CountryId, Country> countries =
                 byId(root.field("countries"), node -> country(node, v2, v3), Country::id);
         TreeMap<ProvinceId, Province> provinces =
-                byId(root.field("provinces"), node -> province(node, v2), Province::id);
+                byId(root.field("provinces"), node -> province(node, v2, v4), Province::id);
         if (!v3) {
             migrateCountriesEconomy(countries, provinces);
+        }
+        if (!v4) {
+            migrateUrbanization(countries, provinces);
         }
         TreeMap<PersonId, Person> people = byId(root.field("people"), SnapshotReader::person, Person::id);
         TreeMap<ReligionId, Religion> religions =
@@ -258,6 +276,15 @@ final class SnapshotReader {
             nextGlobalEventTurn = optionalInt(root, "next_global_event_turn");
             lastExtraordinaryTurn = optionalInt(root, "last_extraordinary_turn");
         }
+        TreeMap<Long, ConstructionProject> projects = new TreeMap<>();
+        if (v4) {
+            for (SnapshotNode entry : root.field("projects").elements()) {
+                ConstructionProject project = project(entry);
+                if (projects.put(project.seq(), project) != null) {
+                    throw entry.malformed("duplicate_id");
+                }
+            }
+        }
         root.end();
         List<QueuedEvent> finalQueue = queue;
         TreeMap<EventInstanceId, PendingEventChoice> finalPending = pendingChoices;
@@ -282,7 +309,52 @@ final class SnapshotReader {
                 firedEvents,
                 finalPending,
                 finalNextGlobal,
-                finalLastExtraordinary));
+                finalLastExtraordinary,
+                projects));
+    }
+
+    private static ConstructionProject project(SnapshotNode node) {
+        long seq = node.field("seq").longValue();
+        CountryId country = node.field("country").text(CountryId::new);
+        ProvinceId province = node.field("province").text(ProvinceId::new);
+        ProjectKind kind = node.field("kind").enumValue(ProjectKind.class);
+        Optional<SnapshotNode> buildingNode = node.optional("building");
+        long cost = node.field("cost").longValue();
+        int startedTurn = node.field("started_turn").intValue();
+        int completesTurn = node.field("completes_turn").intValue();
+        boolean delayed = node.field("delayed").booleanValue();
+        node.end();
+        // Будівля є тоді й лише тоді, коли проєкт — будівництво.
+        if ((kind == ProjectKind.BUILD) != buildingNode.isPresent()) {
+            throw (buildingNode.isPresent() ? buildingNode.get() : node).malformed("invalid_kind_building");
+        }
+        BuildingId building = buildingNode.map(n -> n.text(BuildingId::new)).orElse(null);
+        return node.build(() -> new ConstructionProject(
+                seq, country, province, kind, building, cost, startedTurn, completesTurn, delayed));
+    }
+
+    /** Міграція v1–v3 → v4: початкова урбанізація за правилом {@code WorldStates.initialUrbanization}, без будівель. */
+    private static void migrateUrbanization(
+            TreeMap<CountryId, Country> countries, TreeMap<ProvinceId, Province> provinces) {
+        BuildingsDef.Urbanization rule = new BuildingsDef.Urbanization(
+                DEFAULT_THRESHOLDS_K,
+                DEFAULT_CAPITAL_MIN,
+                1,
+                List.of(
+                        new BuildingsDef.Develop(1, 1),
+                        new BuildingsDef.Develop(1, 1),
+                        new BuildingsDef.Develop(1, 1),
+                        new BuildingsDef.Develop(1, 1)),
+                BuildingsDef.Effects.ZERO);
+        for (Province province : provinces.values()) {
+            province.setUrbanization(WorldStates.initialUrbanization(rule, province, false));
+        }
+        for (Country country : countries.values()) {
+            Province capital = provinces.get(country.capital());
+            if (capital != null) {
+                capital.setUrbanization(WorldStates.initialUrbanization(rule, capital, true));
+            }
+        }
     }
 
     private static void migrateCountriesEconomy(
@@ -485,7 +557,7 @@ final class SnapshotReader {
         throw node.malformed("unknown_value");
     }
 
-    private static Province province(SnapshotNode node, boolean v2) {
+    private static Province province(SnapshotNode node, boolean v2, boolean v4) {
         ProvinceId id = node.field("id").text(ProvinceId::new);
         CountryId owner =
                 node.optional("owner").map(n -> n.text(CountryId::new)).orElse(null);
@@ -496,9 +568,33 @@ final class SnapshotReader {
         List<String> tags = node.field("tags").texts();
         TreeMap<String, Integer> flags = v2 ? intMap(node.field("flags")) : new TreeMap<>();
         TreeMap<String, Long> counters = v2 ? longMap(node.field("counters")) : new TreeMap<>();
+        int urbanization = Province.MIN_URBANIZATION;
+        TreeSet<BuildingId> buildings = new TreeSet<>();
+        if (v4) {
+            SnapshotNode urbanizationNode = node.field("urbanization");
+            urbanization = urbanizationNode.intValue();
+            if (urbanization < Province.MIN_URBANIZATION || urbanization > Province.MAX_URBANIZATION) {
+                throw urbanizationNode.malformed("out_of_range");
+            }
+            for (SnapshotNode building : node.field("buildings").elements()) {
+                if (!buildings.add(building.text(BuildingId::new))) {
+                    throw building.malformed("duplicate_id");
+                }
+            }
+        }
         node.end();
+        int finalUrbanization = urbanization;
         return node.build(() -> new Province(
-                id, owner, controller, populationK, new TreeSet<>(deposits), new TreeSet<>(tags), flags, counters));
+                id,
+                owner,
+                controller,
+                populationK,
+                new TreeSet<>(deposits),
+                new TreeSet<>(tags),
+                flags,
+                counters,
+                finalUrbanization,
+                buildings));
     }
 
     private static Person person(SnapshotNode node) {

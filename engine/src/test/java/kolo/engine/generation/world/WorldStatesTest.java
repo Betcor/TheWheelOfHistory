@@ -6,7 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import kolo.engine.content.BuildingsDef;
 import kolo.engine.content.ContentPack;
 import kolo.engine.generation.country.StartCountry;
 import kolo.engine.generation.country.StartDeposit;
@@ -249,5 +251,58 @@ class WorldStatesTest {
             values.add(n);
         }
         return values;
+    }
+
+    @Test
+    void initialUrbanizationFollowsPopulationThresholds() {
+        BuildingsDef.Urbanization urb = PACK.buildings().urbanization();
+        List<Integer> t = urb.thresholdsK();
+        CountryId owner = CountryId.of(0);
+        assertThat(WorldStates.initialUrbanization(urb, province(owner, 0), false))
+                .isEqualTo(1);
+        assertThat(WorldStates.initialUrbanization(urb, province(owner, t.get(0) - 1), false))
+                .isEqualTo(1);
+        assertThat(WorldStates.initialUrbanization(urb, province(owner, t.get(0)), false))
+                .isEqualTo(2);
+        assertThat(WorldStates.initialUrbanization(urb, province(owner, t.get(2)), false))
+                .isEqualTo(4);
+        assertThat(WorldStates.initialUrbanization(urb, province(owner, t.get(3)), false))
+                .isEqualTo(5);
+        // Столиця — не нижче capital_min, але й не знижується.
+        assertThat(WorldStates.initialUrbanization(urb, province(owner, 0), true))
+                .isEqualTo(urb.capitalMin());
+        assertThat(WorldStates.initialUrbanization(urb, province(owner, t.get(3)), true))
+                .isEqualTo(5);
+        // Нічийна земля — 1 навіть із населенням.
+        assertThat(WorldStates.initialUrbanization(urb, province(null, t.get(3)), false))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void generatedWorldHasInitialUrbanization() {
+        BuildingsDef.Urbanization urb = PACK.buildings().urbanization();
+        for (Country country : STATE.countries().values()) {
+            assertThat(STATE.provinces().get(country.capital()).urbanization())
+                    .isGreaterThanOrEqualTo(urb.capitalMin());
+        }
+        for (Province province : STATE.provinces().values()) {
+            if (province.owner().isEmpty()) {
+                assertThat(province.urbanization()).isEqualTo(1);
+            }
+            assertThat(province.buildings()).isEmpty();
+        }
+        assertThat(STATE.projects()).isEmpty();
+    }
+
+    private static Province province(CountryId owner, int populationK) {
+        return new Province(
+                ProvinceId.of(0),
+                owner,
+                owner,
+                populationK,
+                new TreeSet<>(),
+                new TreeSet<>(),
+                new TreeMap<>(),
+                new TreeMap<>());
     }
 }

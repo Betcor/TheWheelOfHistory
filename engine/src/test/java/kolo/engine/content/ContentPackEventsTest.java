@@ -145,6 +145,7 @@ class ContentPackEventsTest {
                 TestMaps.CONTENT,
                 TestContent.balance(),
                 TestPower.ECONOMY,
+                TestPower.BUILDINGS,
                 events);
     }
 }

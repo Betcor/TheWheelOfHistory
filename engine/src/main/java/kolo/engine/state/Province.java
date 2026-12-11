@@ -7,6 +7,7 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import kolo.engine.content.BuildingId;
 import kolo.engine.content.ResourceId;
 import kolo.engine.error.Checks;
 
@@ -24,6 +25,13 @@ public final class Province {
     private final TreeSet<String> tags;
     private final TreeMap<String, Integer> flags;
     private final TreeMap<String, Long> counters;
+    private int urbanization;
+    private final TreeSet<BuildingId> buildings;
+
+    /** Межі рівня урбанізації. */
+    public static final int MIN_URBANIZATION = 1;
+
+    public static final int MAX_URBANIZATION = 5;
 
     /**
      * @param owner власник; {@code null} — нічийна земля
@@ -49,6 +57,24 @@ public final class Province {
             SortedSet<String> tags,
             Map<String, Integer> flags,
             Map<String, Long> counters) {
+        this(id, owner, controller, populationK, deposits, tags, flags, counters, MIN_URBANIZATION, new TreeSet<>());
+    }
+
+    /**
+     * @param urbanization рівень урбанізації {@code 1..5}
+     * @param buildings збудовані будівлі
+     */
+    public Province(
+            ProvinceId id,
+            CountryId owner,
+            CountryId controller,
+            int populationK,
+            SortedSet<ResourceId> deposits,
+            SortedSet<String> tags,
+            Map<String, Integer> flags,
+            Map<String, Long> counters,
+            int urbanization,
+            SortedSet<BuildingId> buildings) {
         this.id = Objects.requireNonNull(id, "id");
         this.owner = owner;
         this.controller = controller;
@@ -57,11 +83,14 @@ public final class Province {
         this.tags = new TreeSet<>(tags);
         this.flags = new TreeMap<>(flags);
         this.counters = new TreeMap<>(counters);
+        this.urbanization = urbanization;
+        this.buildings = new TreeSet<>(buildings);
     }
 
     /** Глибока копія: чернетка ходу змінює її, не чіпаючи оригінал. */
     public Province copy() {
-        return new Province(id, owner, controller, populationK, deposits, tags, flags, counters);
+        return new Province(
+                id, owner, controller, populationK, deposits, tags, flags, counters, urbanization, buildings);
     }
 
     public ProvinceId id() {
@@ -115,6 +144,20 @@ public final class Province {
         return counters;
     }
 
+    /** Рівень урбанізації {@code 1..5} (межі перевіряє {@link WorldInvariants}). */
+    public int urbanization() {
+        return urbanization;
+    }
+
+    public void setUrbanization(int urbanization) {
+        this.urbanization = urbanization;
+    }
+
+    /** Збудовані будівлі; змінний набір стану. */
+    public SortedSet<BuildingId> buildings() {
+        return buildings;
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof Province that
@@ -125,12 +168,14 @@ public final class Province {
                 && deposits.equals(that.deposits)
                 && tags.equals(that.tags)
                 && flags.equals(that.flags)
-                && counters.equals(that.counters);
+                && counters.equals(that.counters)
+                && urbanization == that.urbanization
+                && buildings.equals(that.buildings);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, owner, controller, populationK, deposits, tags);
+        return Objects.hash(id, owner, controller, populationK, deposits, tags, urbanization, buildings);
     }
 
     @Override
