@@ -316,6 +316,7 @@ final class TestContent {
                 streaks(),
                 TestReligions.content(),
                 TestMaps.CONTENT,
-                balance());
+                balance(),
+                TestPower.ECONOMY);
     }
 }

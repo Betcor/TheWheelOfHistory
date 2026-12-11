@@ -44,12 +44,15 @@ import kolo.engine.modifier.Modifier;
 import kolo.engine.modifier.ModifierSource;
 import kolo.engine.modifier.ModifierTarget;
 import kolo.engine.modifier.SourceKind;
+import kolo.engine.state.BudgetAllocation;
 import kolo.engine.state.CellKind;
 import kolo.engine.state.Climate;
 import kolo.engine.state.ControlType;
 import kolo.engine.state.Country;
+import kolo.engine.state.CountryEconomy;
 import kolo.engine.state.CountryId;
 import kolo.engine.state.CountryOrigin;
+import kolo.engine.state.EconomicTrend;
 import kolo.engine.state.EventInstanceId;
 import kolo.engine.state.EventTarget;
 import kolo.engine.state.EventVar;
@@ -214,9 +217,14 @@ final class SnapshotReader {
         int turn = root.field("turn").intValue();
         long nextIdSeq = root.field("next_id_seq").longValue();
         boolean v2 = schemaVersion >= 2;
-        TreeMap<CountryId, Country> countries = byId(root.field("countries"), node -> country(node, v2), Country::id);
+        boolean v3 = schemaVersion >= 3;
+        TreeMap<CountryId, Country> countries =
+                byId(root.field("countries"), node -> country(node, v2, v3), Country::id);
         TreeMap<ProvinceId, Province> provinces =
                 byId(root.field("provinces"), node -> province(node, v2), Province::id);
+        if (!v3) {
+            migrateCountriesEconomy(countries, provinces);
+        }
         TreeMap<PersonId, Person> people = byId(root.field("people"), SnapshotReader::person, Person::id);
         TreeMap<ReligionId, Religion> religions =
                 byId(root.field("religions"), node -> religion(node, v2), Religion::id);
@@ -277,7 +285,34 @@ final class SnapshotReader {
                 finalLastExtraordinary));
     }
 
-    private static Country country(SnapshotNode node, boolean v2) {
+    private static void migrateCountriesEconomy(
+            TreeMap<CountryId, Country> countries, TreeMap<ProvinceId, Province> provinces) {
+        TreeMap<CountryId, Long> populations = new TreeMap<>();
+        for (Province province : provinces.values()) {
+            province.owner()
+                    .ifPresent(owner -> populations.merge(owner, (long) province.populationK(), Math::addExact));
+        }
+        BudgetAllocation fallbackBudget = new BudgetAllocation(2000, 1000, 1500, 2000, 1500, 500, 1500);
+        for (Country country : countries.values()) {
+            long popK = populations.getOrDefault(country.id(), 0L);
+            long gdp = popK > 0
+                    ? Math.max(1L, Math.floorDiv(Math.multiplyExact((long) country.gdpPerCapita(), popK), 1000L))
+                    : 0L;
+            country.setGdp(gdp);
+            country.setStability(50);
+            country.setHdiProgress(0);
+            country.setInfluence(20);
+            country.setLegitimacy(50);
+            country.setWarWeariness(0);
+            country.setScience(10);
+            country.setTreasury(0L);
+            country.setBudget(fallbackBudget);
+            country.setTaxRateBp(2000);
+            country.setEconomicTrend(EconomicTrend.STABILITY, 0);
+        }
+    }
+
+    private static Country country(SnapshotNode node, boolean v2, boolean v3) {
         CountryId id = node.field("id").text(CountryId::new);
         ControlType control = node.field("control").enumValue(ControlType.class);
         LocalizedName name = name(node.field("name"));
@@ -294,7 +329,20 @@ final class SnapshotReader {
             development.put(techBranch(level, branch), level.intValue());
         }
         int gdpPerCapita = node.field("gdp_per_capita").intValue();
+        long gdp = v3 ? node.field("gdp").longValue() : 0L;
+        int stability = v3 ? node.field("stability").intValue() : 0;
         int hdi = node.field("hdi").intValue();
+        int hdiProgress = v3 ? node.field("hdi_progress").intValue() : 0;
+        int influence = v3 ? node.field("influence").intValue() : 0;
+        int legitimacy = v3 ? node.field("legitimacy").intValue() : 0;
+        int warWeariness = v3 ? node.field("war_weariness").intValue() : 0;
+        int science = v3 ? node.field("science").intValue() : 0;
+        long treasury = v3 ? node.field("treasury").longValue() : 0L;
+        BudgetAllocation budget = v3 ? budget(node.field("budget")) : CountryEconomy.EMPTY.budget();
+        int taxRateBp = v3 ? node.field("tax_rate_bp").intValue() : 0;
+        EconomicTrend economicTrend = v3 ? economicTrend(node.field("economic_trend")) : EconomicTrend.STABILITY;
+        int economicTrendSinceTurn =
+                v3 ? node.field("economic_trend_since_turn").intValue() : 0;
         int armyShareBp = node.field("army_share_bp").intValue();
         int training = node.field("training").intValue();
         NuclearStatus nuclear = node.field("nuclear").enumValue(NuclearStatus.class);
@@ -308,6 +356,19 @@ final class SnapshotReader {
         CountryOrigin origin = origin(node.field("origin"));
         List<RollRecord> rolls = node.field("generation_rolls").list(n -> roll(n, v2));
         node.end();
+        CountryEconomy economy = node.build(() -> new CountryEconomy(
+                gdp,
+                stability,
+                hdiProgress,
+                influence,
+                legitimacy,
+                warWeariness,
+                science,
+                treasury,
+                budget,
+                taxRateBp,
+                economicTrend,
+                economicTrendSinceTurn));
         return node.build(() -> new Country(
                 id,
                 control,
@@ -331,7 +392,30 @@ final class SnapshotReader {
                 counters,
                 people,
                 origin,
-                rolls));
+                rolls,
+                economy));
+    }
+
+    private static BudgetAllocation budget(SnapshotNode node) {
+        int army = node.field("army").intValue();
+        int defense = node.field("defense").intValue();
+        int science = node.field("science").intValue();
+        int social = node.field("social").intValue();
+        int infrastructure = node.field("infrastructure").intValue();
+        int intel = node.field("intel").intValue();
+        int reserve = node.field("reserve").intValue();
+        node.end();
+        return node.build(() -> new BudgetAllocation(army, defense, science, social, infrastructure, intel, reserve));
+    }
+
+    private static EconomicTrend economicTrend(SnapshotNode node) {
+        String raw = node.text();
+        for (EconomicTrend trend : EconomicTrend.values()) {
+            if (trend.key().equals(raw)) {
+                return trend;
+            }
+        }
+        throw node.malformed("unknown_enum");
     }
 
     private static TechBranch techBranch(SnapshotNode at, String key) {

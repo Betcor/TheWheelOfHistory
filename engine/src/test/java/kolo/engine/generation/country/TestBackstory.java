@@ -494,7 +494,8 @@ final class TestBackstory {
                         TestResources.BALANCE,
                         TestPower.BUDGET,
                         TestPower.TIMERS,
-                        TestPower.EVENTS));
+                        TestPower.EVENTS),
+                TestPower.ECONOMY);
     }
 
     /** По рівню вишколу на кожен рівень 1..5 з рівними вагами, від провалу до успіху. */

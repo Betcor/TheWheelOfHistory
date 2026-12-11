@@ -575,6 +575,13 @@ final class EventLoader {
             }
             case "add_modifier" -> parseModifierEffect(file, childLoc, val, false);
             case "global_modifier" -> parseModifierEffect(file, childLoc, val, true);
+            case "change_stat" -> {
+                Map.Entry<String, JsonNode> sEntry = YamlTree.singleEntry(file, childLoc, val);
+                String sLoc = YamlTree.join(childLoc, sEntry.getKey());
+                Stat stat = YamlTree.parseStat(file, sLoc, sEntry.getKey());
+                long delta = YamlTree.requireLong(file, sLoc, sEntry.getValue());
+                yield ContentLoader.at(file, sLoc, () -> new EffectDef.ChangeStat(stat, delta));
+            }
             case "fate_tokens" -> {
                 int delta = YamlTree.requireInt(file, childLoc, val);
                 yield ContentLoader.at(file, childLoc, () -> new EffectDef.ChangeFateTokens(delta));

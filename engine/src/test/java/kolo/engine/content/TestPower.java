@@ -3,6 +3,9 @@ package kolo.engine.content;
 import java.util.Arrays;
 import java.util.List;
 import java.util.TreeMap;
+import kolo.engine.state.BudgetAllocation;
+import kolo.engine.state.EconomicTrend;
+import kolo.engine.wheel.OutcomeTier;
 
 /** Бюджет сили для тестових пакетів: кожен складник з вагою 1, нейтральна якість 50. */
 public final class TestPower {
@@ -20,6 +23,56 @@ public final class TestPower {
             3,
             10,
             25);
+
+    /** Економіка тестових пакетів. */
+    public static final EconomyDef ECONOMY = new EconomyDef(
+            new EconomyDef.Initial(500, 60, 60, 20),
+            new BudgetAllocation(2000, 1000, 1500, 2000, 1500, 500, 1500),
+            new EconomyDef.Tax(2000, 500, 6000, 2000, 7000, 4000, 2500, 12_500, -60, -8),
+            new EconomyDef.GdpGrowth(-1500, 1500, 1500, 80, 30, 50, 20),
+            new EconomyDef.Stability(40, 3000, 3000, -5000, 2000, 5, 2500, 30),
+            new EconomyDef.Hdi(2000, 50, 1500, 20, 25, -15, 30, -30, -200, 200),
+            new EconomyDef.Science(5, 4, 10, 5),
+            new EconomyDef.Cycle(
+                    5,
+                    50,
+                    4,
+                    50,
+                    2,
+                    200,
+                    -3,
+                    2,
+                    List.of(
+                            new EconomyDef.TrendSector(
+                                    EconomicTrend.CRISIS, "Криза", "Спад.", 600, OutcomeTier.CRIT_FAIL, 5, -500),
+                            new EconomyDef.TrendSector(
+                                    EconomicTrend.RECESSION,
+                                    "Рецесія",
+                                    "Скорочення.",
+                                    1400,
+                                    OutcomeTier.FAIL,
+                                    20,
+                                    -200),
+                            new EconomyDef.TrendSector(
+                                    EconomicTrend.STAGNATION, "Стагнація", "Застій.", 2000, OutcomeTier.FAIL, 35, 0),
+                            new EconomyDef.TrendSector(
+                                    EconomicTrend.STABILITY,
+                                    "Стабільність",
+                                    "Спокійний ріст.",
+                                    2600,
+                                    OutcomeTier.PARTIAL,
+                                    50,
+                                    150),
+                            new EconomyDef.TrendSector(
+                                    EconomicTrend.GROWTH, "Ріст", "Пожвавлення.", 2400, OutcomeTier.SUCCESS, 75, 350),
+                            new EconomyDef.TrendSector(
+                                    EconomicTrend.BOOM,
+                                    "Бум",
+                                    "Піднесення.",
+                                    1000,
+                                    OutcomeTier.CRIT_SUCCESS,
+                                    95,
+                                    600))));
 
     private TestPower() {}
 

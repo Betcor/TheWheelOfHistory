@@ -14,6 +14,8 @@ public enum SourceKind {
     RELIGION,
     /** Коридор бюджету сили генерації (GD §4.11): зсув коліс держави, що вийшла за межі. */
     POWER_BUDGET,
+    /** Економічна реформа чи політика (GD §7.2). */
+    ECONOMY,
     EVENT,
     GLOBAL_EVENT,
     TREATY,

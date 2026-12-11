@@ -49,6 +49,7 @@ import kolo.engine.state.ReligionId;
 import kolo.engine.state.RollId;
 import kolo.engine.state.Stat;
 import kolo.engine.state.WorldState;
+import kolo.engine.system.economy.EconomyCalculator;
 import kolo.engine.turn.GameEvent;
 import kolo.engine.turn.TurnContext;
 import kolo.engine.wheel.Advantage;
@@ -249,6 +250,8 @@ final class EventExecutor {
                     applyCountryModifier(draft, ctx, eventId, isGlobal, target, modifierDef, duration, inChoicePhase);
                 case EffectDef.GlobalModifier(ModifierDef modifierDef, int duration) ->
                     applyGlobalModifier(draft, ctx, eventId, modifierDef, duration, inChoicePhase);
+                case EffectDef.ChangeStat(Stat stat, long delta) ->
+                    applyChangeStat(draft, ctx, eventId, target, stat, delta);
                 case EffectDef.ChangeFateTokens(int delta) -> applyFateTokens(draft, ctx, eventId, target, delta);
                 case EffectDef.QueueEvent(EventId nextId, CountRange delay, Optional<VarRef> scopeRef) ->
                     applyQueueEvent(draft, ctx, eventId, nextId, delay, scopeRef, target, vars, delayIndex++);
@@ -332,12 +335,14 @@ final class EventExecutor {
 
     /** Чи може держава сплатити ціну варіанта вибору. */
     static boolean canAfford(Country country, ChoiceCost cost) {
-        // Скарбниця з'явиться з економікою: варіанти з ціною у грошах поки недоступні.
-        return cost.treasury() == 0 && country.fateTokens() >= cost.fateTokens();
+        return country.treasury() >= cost.treasury() && country.fateTokens() >= cost.fateTokens();
     }
 
     /** Списує ціну варіанта з держави. */
     static void payCost(Country country, ChoiceCost cost) {
+        if (cost.treasury() > 0) {
+            country.setTreasury(Math.max(0L, country.treasury() - cost.treasury()));
+        }
         if (cost.fateTokens() > 0) {
             country.setFateTokens(Math.clamp(country.fateTokens() - cost.fateTokens(), 0, FateTokens.MAX));
         }
@@ -557,6 +562,29 @@ final class EventExecutor {
         String modId = "evt_" + eventId.value() + "_" + ctx.nextSeq();
         return modifierDef.toModifier(
                 modId, new ModifierSource(sourceKind, eventId.value()), expiresAtTurn, "event." + eventId.value());
+    }
+
+    private void applyChangeStat(
+            WorldState draft, TurnContext ctx, EventId eventId, EventTarget target, Stat stat, long delta) {
+        if (!(target instanceof EventTarget.Country(CountryId countryId))) {
+            recordEffectSkipped(draft, ctx, eventId, target, "change_stat", "target_not_country");
+            return;
+        }
+        Country country = draft.countries().get(countryId);
+        if (country == null) {
+            recordEffectSkipped(draft, ctx, eventId, target, "change_stat", "target_missing");
+            return;
+        }
+        country.addStat(stat, delta);
+        if (stat == Stat.GDP) {
+            long totalPopK = 0;
+            for (Province province : draft.provinces().values()) {
+                if (province.owner().equals(Optional.of(countryId))) {
+                    totalPopK = Math.addExact(totalPopK, province.populationK());
+                }
+            }
+            country.setGdpPerCapita(EconomyCalculator.gdpPerCapita(country.gdp(), totalPopK));
+        }
     }
 
     private void applyFateTokens(WorldState draft, TurnContext ctx, EventId eventId, EventTarget target, int delta) {

@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import kolo.engine.modifier.Modifier;
 import kolo.engine.modifier.ModifierTarget;
+import kolo.engine.state.BudgetAllocation;
 import kolo.engine.state.Country;
 import kolo.engine.state.CountryOrigin;
 import kolo.engine.state.EventTarget;
@@ -199,7 +200,20 @@ final class SnapshotWriter {
         }
         json.writeEndObject();
         json.writeNumberField("gdp_per_capita", country.gdpPerCapita());
+        json.writeNumberField("gdp", country.gdp());
+        json.writeNumberField("stability", country.stability());
         json.writeNumberField("hdi", country.hdi());
+        json.writeNumberField("hdi_progress", country.hdiProgress());
+        json.writeNumberField("influence", country.influence());
+        json.writeNumberField("legitimacy", country.legitimacy());
+        json.writeNumberField("war_weariness", country.warWeariness());
+        json.writeNumberField("science", country.science());
+        json.writeNumberField("treasury", country.treasury());
+        json.writeFieldName("budget");
+        budget(json, country.budget());
+        json.writeNumberField("tax_rate_bp", country.taxRateBp());
+        json.writeStringField("economic_trend", country.economicTrend().key());
+        json.writeNumberField("economic_trend_since_turn", country.economicTrendSinceTurn());
         json.writeNumberField("army_share_bp", country.armyShareBp());
         json.writeNumberField("training", country.training());
         json.writeStringField("nuclear", key(country.nuclear()));
@@ -217,6 +231,18 @@ final class SnapshotWriter {
         json.writeFieldName("origin");
         origin(json, country.origin());
         rolls(json, "generation_rolls", country.generationRolls());
+        json.writeEndObject();
+    }
+
+    private static void budget(JsonGenerator json, BudgetAllocation budget) throws IOException {
+        json.writeStartObject();
+        json.writeNumberField("army", budget.armyBp());
+        json.writeNumberField("defense", budget.defenseBp());
+        json.writeNumberField("science", budget.scienceBp());
+        json.writeNumberField("social", budget.socialBp());
+        json.writeNumberField("infrastructure", budget.infrastructureBp());
+        json.writeNumberField("intel", budget.intelBp());
+        json.writeNumberField("reserve", budget.reserveBp());
         json.writeEndObject();
     }
 

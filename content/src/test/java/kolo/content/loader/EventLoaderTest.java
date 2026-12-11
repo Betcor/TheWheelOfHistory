@@ -391,6 +391,34 @@ class EventLoaderTest {
         assertThat(withEvent.hash()).isNotEqualTo(base.hash());
     }
 
+    @Test
+    void parsesChangeStatEffectAndRejectsZeroDelta() {
+        String valid = """
+                events:
+                  - id: austerity_measure
+                    scope: country
+                    trigger: { pool: internal }
+                    weight: 10
+                    title: Затягування пасків
+                    text: Уряд скорочує видатки.
+                    effects:
+                      - change_stat: { stability: -10 }
+                """;
+        ContentPack pack =
+                ContentLoader.load(Files.valid().with("events/eco.yaml", valid).source());
+        assertThat(pack.events().events()).hasSize(1);
+
+        String zeroDelta = valid.replace("stability: -10", "stability: 0");
+        assertThatThrownBy(() -> ContentLoader.load(
+                        Files.valid().with("events/eco.yaml", zeroDelta).source()))
+                .isInstanceOf(ContentException.class)
+                .satisfies(ex -> {
+                    ContentException ce = (ContentException) ex;
+                    assertThat(ce.code()).isEqualTo(ErrorCode.INVALID_CONTENT);
+                    assertThat(ce.details().get("file")).isEqualTo("events/eco.yaml");
+                });
+    }
+
     private static void assertMalformed(String file, String yaml) {
         assertThatThrownBy(
                         () -> ContentLoader.load(Files.valid().with(file, yaml).source()))

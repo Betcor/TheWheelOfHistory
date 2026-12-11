@@ -18,15 +18,20 @@ class TurnPipelineTest {
     private static final ContentPack CONTENT = TestNames.pack(5);
 
     @Test
-    void emptyYearAdvancesTheTurnOnly() {
+    void yearAdvancesTurnAndRunsEconomy() {
         WorldState state = TestWorldStates.state();
 
-        WorldState next = TurnPipeline.resolve(state, CONTENT).newState();
+        TurnResult result = TurnPipeline.resolve(state, CONTENT);
+        WorldState next = result.newState();
 
         assertThat(next.turn()).isEqualTo(state.turn() + 1);
-        WorldState expected = TestWorldStates.state();
-        expected.setTurn(state.turn() + 1);
-        assertThat(next).isEqualTo(expected);
+        assertThat(result.events())
+                .filteredOn(e -> e.type().equals(GameEvent.TYPE_ECONOMY_YEARLY))
+                .hasSize(state.countries().size());
+        assertThat(result.events())
+                .filteredOn(e -> e.type().equals(GameEvent.TYPE_ECONOMIC_CYCLE))
+                .hasSize(state.countries().size());
+        assertThat(result.rolls()).hasSize(state.countries().size());
     }
 
     @Test

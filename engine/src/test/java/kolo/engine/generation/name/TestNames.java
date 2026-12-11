@@ -298,7 +298,8 @@ public final class TestNames {
                 TestStreaks.CONTENT,
                 religions,
                 map,
-                balance(nameCandidates, religionBalance, world, resourceBalance));
+                balance(nameCandidates, religionBalance, world, resourceBalance),
+                TestPower.ECONOMY);
     }
 
     private static BalanceDef balance(

@@ -172,7 +172,8 @@ class EventEngineTest {
         assertThat(faith.tags()).contains("reformed");
         assertThat(faith.flags()).containsEntry("council_held", 0);
         assertThat(faith.counters()).containsEntry("councils", 1L);
-        assertThat(res.events()).anyMatch(e -> e.data().get("title").equals("Собор Шлях Оріна"));
+        assertThat(res.events())
+                .anyMatch(e -> "Собор Шлях Оріна".equals(e.data().get("title")));
     }
 
     @Test
@@ -730,6 +731,140 @@ class EventEngineTest {
                 deprecated);
     }
 
+    @Test
+    void changeStatModifiesBaseAndSyncsGdpPerCapita() {
+        EventDef shock = countryEvent(
+                "economic_shock",
+                new EventTrigger.Watch(10_000),
+                EventOnce.SCOPE,
+                0,
+                List.of(),
+                List.of(new EffectDef.ChangeStat(Stat.STABILITY, -20), new EffectDef.ChangeStat(Stat.GDP, 5_000L)),
+                false);
+        ContentPack pack = packWith(new EventContent(List.of(shock), List.of(), List.of()));
+        WorldState state = TestWorldStates.state();
+        Country north = state.countries().get(TestWorldStates.FIRST);
+        north.setStability(70);
+        north.setGdp(10_000L);
+        north.setBudget(pack.economy().defaultBudget());
+        north.setTaxRateBp(2000);
+
+        TurnResult res = TurnPipeline.resolve(state, pack);
+        Country after = res.newState().countries().get(TestWorldStates.FIRST);
+
+        // ВВП зріс щонайменше на ~5000 (після річного росту + разового change_stat), ВВП на душу перераховано
+        assertThat(after.gdp()).isGreaterThan(13_000L);
+        assertThat(after.gdpPerCapita()).isPositive();
+        assertThat(after.stability()).isLessThan(60);
+    }
+
+    @Test
+    void choiceCostTreasuryChecksAffordabilityAndPreventsDoubleSpend() {
+        EventDef paidA = new EventDef(
+                new EventId("paid_a"),
+                EventScope.COUNTRY,
+                new EventTrigger.Watch(10_000),
+                Optional.empty(),
+                0,
+                new TreeMap<>(),
+                EventOnce.SCOPE,
+                0,
+                List.of(),
+                EventVisibility.PUBLIC,
+                1,
+                false,
+                new EventText("t", "Оплата А"),
+                new EventText("x", "Опис А"),
+                List.of(
+                        new EventChoiceDef(
+                                new EventChoiceId("pay"),
+                                new EventText("c1", "Сплатити"),
+                                Optional.empty(),
+                                new ChoiceCost(600L, 0),
+                                50,
+                                false,
+                                Optional.empty(),
+                                List.of(new EffectDef.SetFlag("paid_a_ok"))),
+                        new EventChoiceDef(
+                                new EventChoiceId("skip"),
+                                new EventText("c2", "Пропустити"),
+                                Optional.empty(),
+                                ChoiceCost.NONE,
+                                50,
+                                true,
+                                Optional.empty(),
+                                List.of(new EffectDef.SetFlag("paid_a_skip")))),
+                Optional.empty(),
+                List.of(),
+                false);
+        EventDef paidB = new EventDef(
+                new EventId("paid_b"),
+                EventScope.COUNTRY,
+                new EventTrigger.Watch(10_000),
+                Optional.empty(),
+                0,
+                new TreeMap<>(),
+                EventOnce.SCOPE,
+                0,
+                List.of(),
+                EventVisibility.PUBLIC,
+                1,
+                false,
+                new EventText("t", "Оплата Б"),
+                new EventText("x", "Опис Б"),
+                List.of(
+                        new EventChoiceDef(
+                                new EventChoiceId("pay"),
+                                new EventText("c1", "Сплатити"),
+                                Optional.empty(),
+                                new ChoiceCost(600L, 0),
+                                50,
+                                false,
+                                Optional.empty(),
+                                List.of(new EffectDef.SetFlag("paid_b_ok"))),
+                        new EventChoiceDef(
+                                new EventChoiceId("skip"),
+                                new EventText("c2", "Пропустити"),
+                                Optional.empty(),
+                                ChoiceCost.NONE,
+                                50,
+                                true,
+                                Optional.empty(),
+                                List.of(new EffectDef.SetFlag("paid_b_skip")))),
+                Optional.empty(),
+                List.of(),
+                false);
+        ContentPack pack = packWith(new EventContent(List.of(paidA, paidB), List.of(), List.of()));
+        WorldState state = TestWorldStates.state();
+        state.countries().get(TestWorldStates.FIRST).setTreasury(1_000L);
+
+        // Рік 0: обидві події створюють очікувані вибори
+        TurnResult year0 = TurnPipeline.resolve(state, pack);
+        List<EventInstanceId> northPending = year0.newState().pendingChoices().values().stream()
+                .filter(p -> p.chooser().equals(Optional.of(TestWorldStates.FIRST)))
+                .map(PendingEventChoice::id)
+                .toList();
+        assertThat(northPending).hasSize(2);
+
+        // Рік 1: скарбниці 1000 вистачає лише на один вибір за 600, другий відхиляється як insufficient_cost
+        year0.newState().countries().get(TestWorldStates.FIRST).setTreasury(1_000L);
+        TurnResult year1 = TurnPipeline.resolve(
+                year0.newState(),
+                pack,
+                Map.of(
+                        TestWorldStates.FIRST,
+                        List.of(
+                                new Order.EventChoice(northPending.get(0), new EventChoiceId("pay")),
+                                new Order.EventChoice(northPending.get(1), new EventChoiceId("pay")))));
+
+        Country northAfter = year1.newState().countries().get(TestWorldStates.FIRST);
+        assertThat(year1.events())
+                .anyMatch(e -> e.type().equals(GameEvent.TYPE_ORDER_FAILED)
+                        && "insufficient_cost".equals(e.data().get("reason")));
+        assertThat(northAfter.flags()).containsKey("paid_a_ok").containsKey("paid_b_skip");
+        assertThat(northAfter.treasury()).isEqualTo(400L);
+    }
+
     private static EventDef queuedWorldEvent(String id, List<EffectDef> effects) {
         return new EventDef(
                 new EventId(id),
@@ -813,6 +948,7 @@ class EventEngineTest {
                 base.religions(),
                 base.map(),
                 balance,
+                base.economy(),
                 events);
     }
 }

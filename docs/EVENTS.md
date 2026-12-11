@@ -234,7 +234,7 @@ wheels:
 | `set_world_flag` / `clear_world_flag` | `set_world_flag: portal_opened` | зараз |
 | `change_counter` / `change_world_counter` | `change_world_counter: { martian_presence: 1 }` | зараз |
 | `add_modifier` | `add_modifier: { target: "stat:stability", value: -10, duration: 5 }` (0 — постійно) | зараз |
-| `change_stat` | `change_stat: { stability: -15 }` — разова зміна бази | економіка |
+| `change_stat` | `change_stat: { stability: -15 }` — разова зміна бази | зараз |
 | `fate_tokens` | `fate_tokens: 1` (ліміт 3 діє) | зараз |
 | `queue_event` | `queue_event: { id: hell_breach_omen_2, delay: { from: 1, to: 3 }, scope: $religion }` (або `delay: 2`) | зараз |
 | `trigger_event` | `trigger_event: { id: crusade_call, scope: $religion.holy_center.owner }` (або `trigger_event: id`) — цього ж року, глибина ≤ 3 | зараз |

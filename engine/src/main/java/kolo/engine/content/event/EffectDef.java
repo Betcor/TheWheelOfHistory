@@ -10,6 +10,7 @@ import kolo.engine.error.ErrorCode;
 import kolo.engine.error.ErrorDetails;
 import kolo.engine.error.ValidationException;
 import kolo.engine.state.FateTokens;
+import kolo.engine.state.Stat;
 
 /**
  * Ефект події: типізований запис із закритого словника (ADR 0018, {@code docs/EVENTS.md §6}).
@@ -27,6 +28,7 @@ public sealed interface EffectDef
                 EffectDef.ChangeWorldCounter,
                 EffectDef.AddModifier,
                 EffectDef.GlobalModifier,
+                EffectDef.ChangeStat,
                 EffectDef.ChangeFateTokens,
                 EffectDef.QueueEvent,
                 EffectDef.TriggerEvent,
@@ -112,6 +114,22 @@ public sealed interface EffectDef
         public GlobalModifier {
             Objects.requireNonNull(modifier, "modifier");
             Checks.inRange("effect.global_modifier.duration", duration, 0, Integer.MAX_VALUE);
+        }
+    }
+
+    /**
+     * Разова зміна базового значення показника держави (обрізається до меж показника під час виконання).
+     *
+     * @param stat показник держави
+     * @param delta ненульова зміна
+     */
+    record ChangeStat(Stat stat, long delta) implements EffectDef {
+        public ChangeStat {
+            Objects.requireNonNull(stat, "stat");
+            if (delta == 0) {
+                throw new ValidationException(
+                        ErrorCode.VALUE_OUT_OF_RANGE, ErrorDetails.of("field", "effect.change_stat.delta", "value", 0));
+            }
         }
     }
 

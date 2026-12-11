@@ -143,6 +143,8 @@ public final class EventChoicesPhase implements TurnPhase {
     private static TreeMap<EventInstanceId, EventChoiceDef> validateOrders(
             WorldState draft, TurnContext ctx, EventContent content, EventEvaluator evaluator) {
         TreeMap<EventInstanceId, EventChoiceDef> accepted = new TreeMap<>();
+        TreeMap<CountryId, Long> committedTreasury = new TreeMap<>();
+        TreeMap<CountryId, Integer> committedTokens = new TreeMap<>();
         for (Map.Entry<CountryId, List<Order>> entry : ctx.orders().entrySet()) {
             CountryId countryId = entry.getKey();
             Country country = draft.countries().get(countryId);
@@ -179,10 +181,15 @@ public final class EventChoicesPhase implements TurnPhase {
                     orderFailed(ctx, countryId, instanceId, choiceId, "requires_not_met");
                     continue;
                 }
-                if (!EventExecutor.canAfford(country, choice.cost())) {
+                long usedTreasury = committedTreasury.getOrDefault(countryId, 0L);
+                int usedTokens = committedTokens.getOrDefault(countryId, 0);
+                if (country.treasury() - usedTreasury < choice.cost().treasury()
+                        || country.fateTokens() - usedTokens < choice.cost().fateTokens()) {
                     orderFailed(ctx, countryId, instanceId, choiceId, "insufficient_cost");
                     continue;
                 }
+                committedTreasury.put(countryId, usedTreasury + choice.cost().treasury());
+                committedTokens.put(countryId, usedTokens + choice.cost().fateTokens());
                 accepted.put(instanceId, choice);
             }
         }

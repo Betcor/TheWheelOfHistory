@@ -917,6 +917,104 @@ final class ContentYaml {
     /** @param target {@code stat:<показник>} або {@code wheel:<тип колеса>} */
     record Modifier(String target, int value) {}
 
+    record EconomyFile(
+            EconomyInitial initial,
+            @JsonProperty("default_budget") Budget defaultBudget,
+            EconomyTax tax,
+            @JsonProperty("gdp_growth") EconomyGdpGrowth gdpGrowth,
+            EconomyStability stability,
+            EconomyHdi hdi,
+            EconomyScience science,
+            EconomyCycle cycle) {}
+
+    record EconomyInitial(
+            @JsonProperty("treasury_gdp_bp") Integer treasuryGdpBp,
+            Integer stability,
+            Integer legitimacy,
+            Integer influence) {}
+
+    record Budget(
+            Integer army,
+            Integer defense,
+            Integer science,
+            Integer social,
+            Integer infrastructure,
+            Integer intel,
+            Integer reserve) {}
+
+    record EconomyTax(
+            @JsonProperty("default_bp") Integer defaultBp,
+            @JsonProperty("min_bp") Integer minBp,
+            @JsonProperty("max_bp") Integer maxBp,
+            @JsonProperty("neutral_bp") Integer neutralBp,
+            @JsonProperty("base_efficiency_bp") Integer baseEfficiencyBp,
+            @JsonProperty("stability_efficiency_bp") Integer stabilityEfficiencyBp,
+            @JsonProperty("min_efficiency_bp") Integer minEfficiencyBp,
+            @JsonProperty("max_efficiency_bp") Integer maxEfficiencyBp,
+            @JsonProperty("growth_per_1000bp") Integer growthPer1000Bp,
+            @JsonProperty("stability_per_1000bp") Integer stabilityPer1000Bp) {}
+
+    record EconomyGdpGrowth(
+            @JsonProperty("min_bp") Integer minBp,
+            @JsonProperty("max_bp") Integer maxBp,
+            @JsonProperty("infrastructure_baseline_bp") Integer infrastructureBaselineBp,
+            @JsonProperty("infrastructure_per_1000bp") Integer infrastructurePer1000Bp,
+            @JsonProperty("development_economy_bp") Integer developmentEconomyBp,
+            @JsonProperty("hdi_neutral") Integer hdiNeutral,
+            @JsonProperty("hdi_per_10bp") Integer hdiPer10Bp) {}
+
+    record EconomyStability(
+            @JsonProperty("base_target") Integer baseTarget,
+            @JsonProperty("hdi_weight_bp") Integer hdiWeightBp,
+            @JsonProperty("legitimacy_weight_bp") Integer legitimacyWeightBp,
+            @JsonProperty("war_weariness_weight_bp") Integer warWearinessWeightBp,
+            @JsonProperty("social_baseline_bp") Integer socialBaselineBp,
+            @JsonProperty("social_target_per_1000bp") Integer socialTargetPer1000Bp,
+            @JsonProperty("pull_step_bp") Integer pullStepBp,
+            @JsonProperty("unrest_threshold") Integer unrestThreshold) {}
+
+    record EconomyHdi(
+            @JsonProperty("social_baseline_bp") Integer socialBaselineBp,
+            @JsonProperty("social_per_1000bp") Integer socialPer1000Bp,
+            @JsonProperty("science_baseline_bp") Integer scienceBaselineBp,
+            @JsonProperty("science_per_1000bp") Integer sciencePer1000Bp,
+            @JsonProperty("peace_bonus") Integer peaceBonus,
+            @JsonProperty("war_weariness_penalty_per_10") Integer warWearinessPenaltyPer10,
+            @JsonProperty("low_stability_threshold") Integer lowStabilityThreshold,
+            @JsonProperty("low_stability_penalty") Integer lowStabilityPenalty,
+            @JsonProperty("min_delta") Integer minDelta,
+            @JsonProperty("max_delta") Integer maxDelta) {}
+
+    record EconomyScience(
+            @JsonProperty("base_points") Integer basePoints,
+            @JsonProperty("per_10_hdi") Integer per10Hdi,
+            @JsonProperty("per_1000_budget_bp") Integer per1000BudgetBp,
+            @JsonProperty("per_development_level") Integer perDevelopmentLevel) {}
+
+    record EconomyCycle(
+            @JsonProperty("interval_years") Integer intervalYears,
+            @JsonProperty("stability_neutral") Integer stabilityNeutral,
+            @JsonProperty("stability_advantage_per_10") Integer stabilityAdvantagePer10,
+            @JsonProperty("hdi_neutral") Integer hdiNeutral,
+            @JsonProperty("hdi_advantage_per_10") Integer hdiAdvantagePer10,
+            @JsonProperty("reform_cost_gdp_bp") Integer reformCostGdpBp,
+            @JsonProperty("reform_stability_penalty") Integer reformStabilityPenalty,
+            @JsonProperty("reform_stability_duration") Integer reformStabilityDuration,
+            List<EconomyTrendSector> sectors) {
+        EconomyCycle {
+            sectors = orEmpty(sectors);
+        }
+    }
+
+    record EconomyTrendSector(
+            String trend,
+            String name,
+            String description,
+            Integer weight,
+            String tier,
+            Integer quality,
+            @JsonProperty("gdp_growth_bp") Integer gdpGrowthBp) {}
+
     // Не List.copyOf: null-елементи мають дійти до перевірки й стати помилкою з місцем у файлі, а не NPE.
     private static <T> List<T> orEmpty(List<T> list) {
         return list == null ? List.of() : list;

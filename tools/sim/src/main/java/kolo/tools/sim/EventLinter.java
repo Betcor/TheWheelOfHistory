@@ -490,6 +490,7 @@ final class EventLinter {
                 case EffectDef.RemoveTag ignored -> {}
                 case EffectDef.AddModifier ignored -> {}
                 case EffectDef.GlobalModifier ignored -> {}
+                case EffectDef.ChangeStat ignored -> {}
                 case EffectDef.ChangeFateTokens ignored -> {}
             }
         }
